@@ -21,6 +21,31 @@ Modern frontier coding models are brilliant at writing code — yet one of their
 
 Whenever `/task-adherence` runs, it automatically spins up a loopback-only (`127.0.0.1`) live server and opens a **Flowbite Tailwind Project Manager** right inside **Antigravity's built-in internal browser**:
 
+![Task Adherence — Kanban Project Board (Midnight Slate Dark Mode)](assets/screenshots/dashboard-kanban-dark.png)
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>Slide-Over Task Drawer &amp; Before/After Visual Diff</strong><br />
+      <img src="assets/screenshots/dashboard-drawer-diff.png" alt="Slide-Over Task Drawer with Before vs After Visual Diff and Verification Timeline" />
+    </td>
+    <td width="50%">
+      <strong>Live Verification Trajectory &amp; 6 Mechanical Gates (G1–G6)</strong><br />
+      <img src="assets/screenshots/dashboard-gates-trajectory.png" alt="Live Verification Trajectory SVG Chart and G1-G6 Mechanical Gates" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <strong>Verified Items, Runtime Proof &amp; Pre-Change Baseline</strong><br />
+      <img src="assets/screenshots/dashboard-verified-signoff.png" alt="Verified Requirement Proof Cards and Phase 1 Baseline" />
+    </td>
+    <td width="50%">
+      <strong>Light Mode Parity (1-Click Theme Toggle)</strong><br />
+      <img src="assets/screenshots/dashboard-kanban-light.png" alt="Task Adherence Kanban Board in Light Mode" />
+    </td>
+  </tr>
+</table>
+
 - **Dark-First Midnight Slate Glassmorphism UI + 3 Integrated Tabs:** Matches Antigravity's visual suite (`#070b14` canvas, `.glass-card` blurred panels, indigo→blue→cyan gradients, glowing status pills, Light/Dark toggle, and sticky bottom progress/action dock) across **1. Tasks & Kanban Board**, **2. Live Verification & Gates** (with SVG runtime verification trajectory chart and `G1–G6` breakdown), and **3. Verified Items & Sign-Off** (emerald-bordered proof cards, Phase 1 baseline, and live activity feed).
 - **Hybrid Kanban Board + Table Toggle:** Track every `REQ-XX` task item across `Backlog / Pending`, `In Progress / Review`, `Needs Fix`, and `Verified (Pass)` — or switch in one click to a compact Flowbite Data Table ideal for narrow Antigravity side panes.
 - **Real-Time SSE Sync:** Every CLI transition (`add-req`, `update-req`, `record-check`, `record-regression`, `set-alignment`) streams live to the browser over Server-Sent Events (`/api/events`) without manual reloads.
@@ -219,7 +244,8 @@ task-adherence/
 ├── README.md                               # Overview, Flowbite PM dashboard guide, architecture & CLI reference
 ├── LICENSE                                 # MIT License
 ├── assets/
-│   └── dashboard.html                      # Flowbite v5 + Tailwind v4 Project Manager UI (Kanban, Table, Drawer, Light/Dark, Offline Fallback)
+│   ├── dashboard.html                      # Flowbite v5 + Tailwind v4 Project Manager UI (Kanban, Table, Drawer, Light/Dark, Offline Fallback)
+│   └── screenshots/                        # Anonymized UI showcase screenshots embedded in README.md
 ├── scripts/
 │   ├── adherence-ledger.mjs                # Zero-dependency Node.js benchmark ledger, 6-gate CLI & self-test
 │   └── dashboard-server.mjs                # Zero-dependency loopback HTTP + SSE server, interactive write-back API & allowlisted image proxy
