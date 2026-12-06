@@ -1,0 +1,2083 @@
+<!DOCTYPE html>
+<html lang="en" class="dark antialiased">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Adherence · Visual Project Manager</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ta-pm-theme');
+        if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <!-- Flowbite v5 CSS FIRST, then Tailwind v4 Browser CDN so Tailwind dark:* & responsive utilities win the cascade -->
+  <link
+    id="flowbite-css"
+    href="https://cdn.jsdelivr.net/npm/flowbite@5.0.0/dist/flowbite.min.css"
+    rel="stylesheet"
+  />
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style type="text/tailwindcss">
+    @theme {
+      --color-slate-950: #070b14;
+    }
+    @custom-variant dark (&:is(.dark, .dark *));
+    @layer components {
+      .glass-card {
+        background: rgba(15, 23, 42, 0.78);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(148, 163, 184, 0.16);
+      }
+      html:not(.dark) .glass-card {
+        background: rgba(255, 255, 255, 0.94);
+        border: 1px solid rgba(15, 23, 42, 0.10);
+      }
+      select {
+        appearance: none;
+        -webkit-appearance: none;
+      }
+    }
+  </style>
+  <style>
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    /* Deterministic hidden helper (never overridden by flex / inline-flex / grid utilities) */
+    [hidden], .is-hidden {
+      display: none !important;
+    }
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .kanban-drop-active {
+      outline: 2px dashed #6366f1;
+      outline-offset: 2px;
+      background-color: rgba(99, 102, 241, 0.10);
+    }
+
+    /* Clean Offline Fallback Styles (ONLY active if CDN CSS fails to load) */
+    html.offline-mode body {
+      margin: 0;
+      background: #070b14;
+      color: #f1f5f9;
+      line-height: 1.5;
+      padding-bottom: 128px;
+    }
+    html.offline-mode:not(.dark) body {
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    html.offline-mode .hidden { display: none !important; }
+    html.offline-mode nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(7, 11, 20, 0.95);
+      border-bottom: 1px solid #1e293b;
+      padding: 12px 16px;
+    }
+    html.offline-mode main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px 16px;
+    }
+    html.offline-mode .flex { display: flex; }
+    html.offline-mode .inline-flex { display: inline-flex; }
+    html.offline-mode .flex-col { flex-direction: column; }
+    html.offline-mode .flex-wrap { flex-wrap: wrap; }
+    html.offline-mode .items-center { align-items: center; }
+    html.offline-mode .justify-between { justify-content: space-between; }
+    html.offline-mode .gap-2 { gap: 8px; }
+    html.offline-mode .gap-3 { gap: 12px; }
+    html.offline-mode .gap-4 { gap: 16px; }
+    html.offline-mode .grid { display: grid; gap: 14px; }
+    html.offline-mode #view-board { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    html.offline-mode .glass-card {
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    html.offline-mode button,
+    html.offline-mode select,
+    html.offline-mode input,
+    html.offline-mode textarea {
+      font: inherit;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 6px 10px;
+      background: #0f172a;
+      color: inherit;
+    }
+    html.offline-mode table { width: 100%; border-collapse: collapse; }
+    html.offline-mode th, html.offline-mode td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid #1e293b;
+    }
+    html.offline-mode #task-drawer,
+    html.offline-mode #add-task-modal,
+    html.offline-mode #lightbox-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(7, 11, 20, 0.72);
+      display: flex;
+      justify-content: flex-end;
+    }
+    html.offline-mode #add-task-modal,
+    html.offline-mode #lightbox-modal {
+      align-items: center;
+      justify-content: center;
+    }
+    html.offline-mode #task-drawer-panel {
+      width: min(680px, 100%);
+      height: 100%;
+      overflow-y: auto;
+      background: #0f172a;
+      padding: 20px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen pb-32 overflow-x-hidden transition-colors duration-200" id="app-body">
+  <!-- Hidden Tailwind utility probe for automatic offline fallback -->
+  <div id="tw-probe" class="hidden"></div>
+
+  <!-- Top Sticky Navigation Bar (Matches teamwork-rl-optimize-macos Visual System) -->
+  <nav class="sticky top-0 z-40 border-b border-slate-200/90 dark:border-slate-800/80 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-[240px] flex-1">
+        <div class="shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-blue-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 id="project-title" class="text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
+              Task Adherence Project Manager
+            </h1>
+            <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-cyan-100 text-cyan-800 border border-cyan-300/70 dark:bg-cyan-500/20 dark:text-cyan-300 dark:border-cyan-400/30 shrink-0">
+              Task Adherence
+            </span>
+            <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300/70 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-400/30 shrink-0">
+              6-Gate PM
+            </span>
+            <span id="offline-pill" hidden class="inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 shrink-0">
+              Offline Fallback
+            </span>
+          </div>
+          <p id="project-target" class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+            Pre-Change Baseline · Atomic Benchmark Contract · Live Runtime Verification
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap shrink-0">
+        <span id="badge-phase" class="px-2.5 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 border border-blue-300/70 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30">
+          PHASE 1/6
+        </span>
+        <button
+          id="gate-pill"
+          type="button"
+          onclick="switchTab('progress')"
+          class="px-2.5 py-1 text-xs font-semibold rounded-full border transition cursor-pointer bg-purple-100 text-purple-800 border-purple-300/70 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30"
+        >
+          Checking…
+        </button>
+        <span
+          id="sse-indicator"
+          title="Live Server-Sent Events sync with adherence-contract.json"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300/70 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30"
+        >
+          <span id="sse-dot" class="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse"></span>
+          <span id="sse-label">Live</span>
+        </span>
+        <button
+          id="btn-theme-toggle"
+          type="button"
+          onclick="toggleTheme()"
+          aria-label="Toggle dark/light mode"
+          title="Toggle dark/light mode"
+          class="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-300 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 dark:border-slate-700/60 cursor-pointer"
+        >
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+            <path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd" />
+          </svg>
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Integrated Flowbite Navigation Tabs (Identical 3-Tab Strip Rhythm) -->
+    <div role="tablist" aria-label="Dashboard Sections" class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center gap-1.5 sm:gap-2 border-t border-slate-200/80 dark:border-slate-800/60 py-2">
+      <button id="tab-tasks" role="tab" type="button" onclick="switchTab('tasks')" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white shadow-sm whitespace-nowrap cursor-pointer">
+        1. Tasks &amp; Kanban Board
+      </button>
+      <button id="tab-progress" role="tab" type="button" onclick="switchTab('progress')" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer">
+        2. Live Verification &amp; Gates
+        <span id="tab-blockers-count" hidden class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-rose-500/20 text-rose-700 dark:text-rose-300">0</span>
+      </button>
+      <button id="tab-verified" role="tab" type="button" onclick="switchTab('verified')" class="tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer">
+        3. Verified Items &amp; Sign-Off
+        <span id="tab-verified-count" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">0</span>
+      </button>
+    </div>
+  </nav>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+    <!-- =================================================================== -->
+    <!-- TAB 1: TASKS & INTERACTIVE KANBAN / TABLE BOARD                     -->
+    <!-- =================================================================== -->
+    <section id="section-tasks" class="space-y-6">
+      <!-- 6-Phase Workflow Stepper Glass Card (Matches teamwork-rl-optimize Step Tiles) -->
+      <div class="glass-card rounded-2xl p-4" aria-label="6-Phase Workflow Stepper">
+        <ol id="phase-stepper" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs"></ol>
+      </div>
+
+      <!-- Contextual Phase 3 Alignment Gate Banner (Glass Accent Card) -->
+      <div
+        id="alignment-banner"
+        hidden
+        class="glass-card rounded-2xl p-5 border border-amber-400/50 dark:border-amber-500/40 bg-amber-50/90 dark:bg-amber-950/20 space-y-3"
+        role="alert"
+      >
+        <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          <div class="space-y-1.5 min-w-0 flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-500/25 text-amber-800 dark:text-amber-200 border border-amber-500/40">
+                ⚡ PHASE 3 · ALIGNMENT GATE PENDING
+              </span>
+              <h2 class="text-sm font-bold text-slate-900 dark:text-white">Confirm Scope, UI Options &amp; Feature Impact Before Implementation</h2>
+            </div>
+            <div id="alignment-banner-details" class="text-xs text-slate-700 dark:text-slate-300 space-y-1 leading-relaxed"></div>
+          </div>
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 lg:w-[420px]">
+            <input
+              id="alignment-feedback-input"
+              type="text"
+              placeholder="Optional approval note or chosen option…"
+              class="flex-1 text-xs rounded-lg bg-white border border-amber-300 px-3 py-2 text-slate-900 placeholder-slate-400 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-900 dark:border-amber-500/40 dark:text-slate-100"
+            />
+            <button
+              type="button"
+              onclick="approveAlignmentFromBanner()"
+              class="px-4 py-2 text-xs font-bold rounded-lg bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white shadow cursor-pointer shrink-0"
+            >
+              ✓ Approve Alignment
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Task Controls & View Switcher Glass Card -->
+      <div class="glass-card rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Atomic Benchmark Tasks &amp; Verification Board</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Click any task card or row to open its slide-over drawer, compare Before vs. After screenshots, leave PM notes, or flag fixes.</p>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <!-- Board / Table View Toggle -->
+            <div class="inline-flex rounded-lg p-0.5 bg-slate-200/80 dark:bg-slate-900 border border-slate-300 dark:border-slate-800">
+              <button id="btn-mode-board" type="button" onclick="setTaskViewMode('board')" class="px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer">
+                Kanban Board
+              </button>
+              <button id="btn-mode-table" type="button" onclick="setTaskViewMode('table')" class="px-3 py-1.5 text-xs font-medium rounded-md transition cursor-pointer">
+                Table View
+              </button>
+            </div>
+            <button
+              id="btn-open-add-modal"
+              type="button"
+              onclick="openAddTaskModal()"
+              class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow cursor-pointer"
+            >
+              + New Task
+            </button>
+            <button
+              id="btn-export-md"
+              type="button"
+              onclick="exportMarkdownReport()"
+              class="px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800 dark:text-slate-300 cursor-pointer"
+            >
+              Export MD
+            </button>
+          </div>
+        </div>
+
+        <!-- Category Filter Pills + Search + Priority (Matches pm_ui.html filter row) -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-200/80 dark:border-slate-800/80">
+          <div id="category-pills" class="flex items-center gap-2 flex-wrap"></div>
+          <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial sm:justify-end">
+            <div class="relative flex-1 sm:flex-initial sm:w-52 min-w-[150px]">
+              <input
+                id="filter-search"
+                type="search"
+                placeholder="Search REQ, title, notes…"
+                oninput="handleFilterChange()"
+                class="w-full px-3 py-1.5 text-xs rounded-lg bg-slate-100 border border-slate-300 text-slate-900 placeholder-slate-400 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100"
+              />
+            </div>
+            <select
+              id="filter-priority"
+              onchange="handleFilterChange()"
+              aria-label="Filter by priority"
+              class="py-1.5 ps-2.5 pe-7 text-xs rounded-lg bg-slate-100 border border-slate-300 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-200"
+            >
+              <option value="all">All Priorities</option>
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <button
+              id="filter-blockers-btn"
+              type="button"
+              onclick="toggleBlockersFilter()"
+              class="px-3 py-1.5 text-xs font-medium rounded-full border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer"
+            >
+              Open Only
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kanban Project Board (4 Columns on Desktop, 2x2 Medium, 1-Col Narrow) -->
+      <div id="view-board" aria-label="Kanban Project Board" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start"></div>
+
+      <!-- Compact Flowbite Data Table View -->
+      <div id="view-table" hidden aria-label="Requirements Table" class="glass-card rounded-2xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs sm:text-sm text-left text-slate-600 dark:text-slate-300">
+            <thead class="text-[11px] font-semibold uppercase bg-slate-100/90 text-slate-600 border-b border-slate-200 dark:bg-slate-900/90 dark:text-slate-400 dark:border-slate-800">
+              <tr>
+                <th scope="col" class="px-4 py-3">ID</th>
+                <th scope="col" class="px-4 py-3">Task &amp; Verbatim Intent</th>
+                <th scope="col" class="px-3 py-3">Category</th>
+                <th scope="col" class="px-3 py-3">Priority</th>
+                <th scope="col" class="px-3 py-3">Status</th>
+                <th scope="col" class="px-3 py-3">Rounds</th>
+                <th scope="col" class="px-4 py-3">Runtime Delta / Evidence</th>
+                <th scope="col" class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="table-body" class="divide-y divide-slate-200/80 dark:divide-slate-800/80"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: LIVE VERIFICATION, TRAJECTORY & 6 MECHANICAL GATES           -->
+    <!-- =================================================================== -->
+    <section id="section-progress" hidden class="space-y-6">
+      <!-- Active Benchmark Target Banner (Matches pm_ui.html #live-goal-banner) -->
+      <div class="glass-card rounded-2xl p-4 border border-cyan-500/30 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="live-goal-icon" class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-lg shrink-0">🎯</div>
+          <div class="min-w-0">
+            <div id="live-goal-title" class="text-xs text-cyan-600 dark:text-cyan-300 font-bold uppercase tracking-wider">ADHERENCE BENCHMARK STATUS</div>
+            <div id="live-goal-detail" class="text-sm font-semibold text-slate-900 dark:text-white truncate">—</div>
+          </div>
+        </div>
+        <div class="w-full sm:w-64">
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-slate-500 dark:text-slate-400">Progress to 100% Sign-Off</span>
+            <span id="live-goal-pct" class="font-bold text-cyan-600 dark:text-cyan-300">0%</span>
+          </div>
+          <div class="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2.5 overflow-hidden">
+            <div id="live-goal-bar" class="bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 h-2.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 Hero Glass KPI Cards (Identical Layout to teamwork-rl-optimize Tab 2) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Live Adherence Score (Gate G4)</div>
+          <div class="mt-1 flex items-baseline gap-2">
+            <span id="kpi-pct" class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">0%</span>
+            <span id="kpi-req-ratio" class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">0/0 verified</span>
+          </div>
+          <div id="kpi-rounds-label" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">0 live runtime check rounds</div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Zero-Regression &amp; Gate Shield</div>
+          <div id="kpi-shield-pills" class="mt-2 flex flex-wrap gap-1.5"></div>
+          <div id="kpi-regression-summary" class="mt-2 text-[11px] text-slate-500 dark:text-slate-400">0 UI drift · 0 feature checks</div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Workflow Phase &amp; Alignment</div>
+          <div id="kpi-phase-label" class="mt-1 text-lg font-bold text-indigo-600 dark:text-indigo-300">Phase 1 · Baseline</div>
+          <div id="kpi-align-label" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400">Alignment: unset</div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Task Pipeline &amp; Gate Readiness</div>
+          <div class="mt-2 space-y-1.5">
+            <div class="flex justify-between text-[11px]"><span>Requirements Verified</span><span id="kpi-bar-req-pct" class="font-semibold">0%</span></div>
+            <div class="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-1.5"><div id="kpi-bar-req" class="bg-indigo-500 h-1.5 rounded-full transition-all duration-300" style="width:0%"></div></div>
+            <div class="flex justify-between text-[11px]"><span>Mechanical Gates (G1–G6)</span><span id="kpi-bar-gate-pct" class="font-semibold">0/6</span></div>
+            <div class="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-1.5"><div id="kpi-bar-gate" class="bg-cyan-400 h-1.5 rounded-full transition-all duration-300" style="width:0%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Visual Trajectory SVG + Mechanical Gates G1-G6 Row -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- SVG Live Verification Trajectory Chart -->
+        <div class="glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white">Live Runtime Verification Trajectory</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Every dot is a recorded live check round (dashed line = 100% target)</p>
+            </div>
+            <div class="flex items-center gap-2 text-[10px] text-slate-500 dark:text-slate-300">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>PASS</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>PARTIAL</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>FAIL</span>
+            </div>
+          </div>
+          <div id="chart-trajectory" class="w-full h-60 flex items-center justify-center text-xs text-slate-500"></div>
+        </div>
+
+        <!-- 6 Mechanical Gates G1-G6 & Next Blockers Directives -->
+        <div class="glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 dark:text-white">6 Mechanical Benchmark Gates (G1–G6)</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Enforced by adherence-ledger.mjs — exit 0 only when all 6 pass</p>
+            </div>
+            <span id="audits-gate-summary" class="px-2.5 py-0.5 text-[11px] font-bold rounded-full"></span>
+          </div>
+          <div id="audits-gates-list" class="space-y-2"></div>
+          <div id="blockers-directives-box" class="pt-3 border-t border-slate-200 dark:border-slate-800/80 space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- Fix-and-Reloop Tracker & Regression Audits -->
+      <div class="glass-card rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Fix-and-Reloop History &amp; Regression Audits (G5 UI Drift · G6 Features)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Failed/partial runtime checks trigger mandatory fix-rebuild-reverify loops; surrounding UI &amp; features must stay 100% intact</p>
+          </div>
+        </div>
+        <div id="repairs-and-regressions-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: VERIFIED ITEMS, BASELINE & SIGN-OFF DOCS                     -->
+    <!-- =================================================================== -->
+    <section id="section-verified" hidden class="space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Verified Requirements &amp; Live Runtime Proof</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Every verified item passed live execution, Before vs. After visual comparison, and anti-fake-evidence guardrails.</p>
+        </div>
+        <button
+          type="button"
+          onclick="exportMarkdownReport()"
+          class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow cursor-pointer"
+        >
+          Copy Markdown Sign-Off Report
+        </button>
+      </div>
+
+      <!-- Confirmed Verified Requirement Cards (border-l-4 border-l-emerald-400) -->
+      <div id="verified-list" class="space-y-4"></div>
+
+      <!-- Phase 1 Pre-Change Baseline + Protected Non-Goals -->
+      <div class="glass-card rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Phase 1 · Pre-Change Baseline &amp; Protected Non-Goals</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Recorded before any code edits to prove real visual/behavioral deltas and guard surrounding UI</p>
+          </div>
+          <span id="audits-baseline-badge" class="px-2.5 py-0.5 text-[11px] font-bold rounded-full"></span>
+        </div>
+        <div id="audits-baseline-content" class="space-y-3 text-xs"></div>
+      </div>
+
+      <!-- PM Steering Note Box + Live Activity Feed (Matches pm_ui.html Tab 3 bottom row) -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="glass-card rounded-2xl p-5 space-y-3">
+          <h3 class="text-sm font-bold text-slate-900 dark:text-white">Quick PM Note / Mid-Run Feedback</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Attach a PM instruction directly to any requirement in <code class="text-indigo-500 dark:text-indigo-300">adherence-contract.json</code> for the agent.</p>
+          <form onsubmit="submitQuickSteerNote(event)" class="space-y-2.5">
+            <select id="steer-req-select" aria-label="Target requirement for note" class="w-full text-xs rounded-lg bg-slate-100 border border-slate-300 px-3 py-2 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100"></select>
+            <div class="flex gap-2">
+              <input id="steer-input" type="text" required placeholder="e.g., Double-check hover states and dark mode contrast at 540px width" class="flex-1 text-xs rounded-lg bg-slate-100 border border-slate-300 px-3 py-2 text-slate-900 placeholder-slate-400 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100" />
+              <button type="submit" class="px-4 py-2 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer shrink-0">Send</button>
+            </div>
+          </form>
+          <div id="steer-feedback" hidden class="text-xs font-semibold text-emerald-600 dark:text-emerald-400"></div>
+        </div>
+
+        <div class="glass-card rounded-2xl p-5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">Live Activity &amp; Audit Trail</h3>
+            <span id="audits-align-pill" class="px-2 py-0.5 text-[11px] font-semibold rounded-full"></span>
+          </div>
+          <ol id="audits-activity-list" class="space-y-2 max-h-52 overflow-y-auto pr-1 text-xs"></ol>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sticky Bottom Status & Action Dock (Matches teamwork-rl-optimize-macos Bottom Dock) -->
+  <div id="status-dock" class="fixed bottom-0 inset-x-0 z-40 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-4 sm:gap-5">
+        <div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Verified Tasks</div>
+          <div class="text-sm font-bold text-slate-900 dark:text-white"><span id="dock-verified">0</span> / <span id="dock-total">0</span></div>
+        </div>
+        <div class="w-32 sm:w-40">
+          <div class="flex justify-between text-[11px]">
+            <span class="text-slate-500 dark:text-slate-400">Adherence</span>
+            <span id="dock-pct-text" class="font-bold text-indigo-600 dark:text-indigo-300">0%</span>
+          </div>
+          <div class="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2 mt-1 overflow-hidden">
+            <div id="dock-pct-bar" class="bg-indigo-500 h-2 rounded-full transition-all duration-300" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="hidden sm:block w-36">
+          <div class="flex justify-between text-[11px]">
+            <span class="text-slate-500 dark:text-slate-400">Mechanical Gates</span>
+            <span id="dock-gates-text" class="font-bold text-cyan-600 dark:text-cyan-300">0/6</span>
+          </div>
+          <div class="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-2 mt-1 overflow-hidden">
+            <div id="dock-gates-bar" class="bg-cyan-400 h-2 rounded-full transition-all duration-300" style="width:0%"></div>
+          </div>
+        </div>
+        <span id="dock-status-pill" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border"></span>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          id="dock-cta-btn"
+          type="button"
+          onclick="openAddTaskModal()"
+          class="px-4 py-2 text-xs sm:text-sm font-bold rounded-xl bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white shadow-lg shadow-indigo-600/25 cursor-pointer"
+        >
+          + Add Task Item
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-Over Flowbite Task Detail Drawer (680px Midnight Glass) -->
+  <div
+    id="task-drawer"
+    hidden
+    class="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="drawer-title"
+    onclick="if (event.target === this) closeTaskDrawer()"
+  >
+    <div
+      id="task-drawer-panel"
+      class="relative w-full max-w-[680px] h-full bg-white dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
+    >
+      <!-- Sticky Drawer Header -->
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 bg-slate-50/90 dark:bg-slate-900/90">
+        <div class="min-w-0 flex-1 space-y-1.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="drawer-req-id" class="font-mono text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300/70 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-400/30">REQ-01</span>
+            <span id="drawer-status-badge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full border"></span>
+            <select
+              id="drawer-priority-select"
+              onchange="updateDrawerMeta()"
+              aria-label="Task priority"
+              class="text-xs py-0.5 ps-2.5 pe-7 rounded-lg border border-slate-300 bg-white text-slate-800 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-200"
+            >
+              <option value="critical">Priority: Critical</option>
+              <option value="high">Priority: High</option>
+              <option value="medium">Priority: Medium</option>
+              <option value="low">Priority: Low</option>
+            </select>
+            <input
+              id="drawer-category-input"
+              type="text"
+              onchange="updateDrawerMeta()"
+              placeholder="Category"
+              aria-label="Task category"
+              class="w-28 text-xs py-0.5 px-2 rounded-lg border border-slate-300 bg-white text-slate-800 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-200"
+            />
+          </div>
+          <h2 id="drawer-title" class="text-base font-bold text-slate-900 dark:text-white leading-snug"></h2>
+        </div>
+        <button
+          type="button"
+          onclick="closeTaskDrawer()"
+          aria-label="Close task drawer"
+          class="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-200/70 rounded-lg dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Scrollable Drawer Body -->
+      <div id="drawer-body" class="flex-1 overflow-y-auto p-5 space-y-5"></div>
+    </div>
+  </div>
+
+  <!-- Flowbite "Add New Task" Modal -->
+  <div
+    id="add-task-modal"
+    hidden
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="add-modal-title"
+    onclick="if (event.target === this) closeAddTaskModal()"
+  >
+    <div class="w-full max-w-[540px] glass-card rounded-2xl shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+          <h3 id="add-modal-title" class="text-sm font-bold text-slate-900 dark:text-white">
+            Add Atomic Benchmark Requirement
+          </h3>
+        </div>
+        <button
+          type="button"
+          onclick="closeAddTaskModal()"
+          aria-label="Close modal"
+          class="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 dark:hover:text-white cursor-pointer"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form id="add-task-form" onsubmit="submitNewTask(event)" class="p-5 space-y-3.5 text-xs">
+        <div id="add-task-error" class="hidden p-2.5 rounded-xl bg-rose-500/15 text-rose-700 dark:text-rose-200 border border-rose-500/40"></div>
+        <div>
+          <label for="new-task-title" class="block mb-1 font-semibold text-slate-700 dark:text-slate-300">Short Task Title</label>
+          <input id="new-task-title" type="text" placeholder="e.g. Keep sidebars visible on maximize" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="new-task-priority" class="block mb-1 font-semibold text-slate-700 dark:text-slate-300">Priority</label>
+            <select id="new-task-priority" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-white">
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium" selected>Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+          <div>
+            <label for="new-task-category" class="block mb-1 font-semibold text-slate-700 dark:text-slate-300">Category</label>
+            <input id="new-task-category" type="text" value="UI" placeholder="UI, Layout, Feature, Bugfix…" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
+          </div>
+        </div>
+        <div>
+          <label for="new-task-quote" class="block mb-1 font-semibold text-slate-700 dark:text-slate-300">Verbatim User Request <span class="text-rose-400">*</span></label>
+          <textarea id="new-task-quote" required rows="2" placeholder="Exact user prompt clause or requirement…" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-white"></textarea>
+        </div>
+        <div>
+          <label for="new-task-criteria" class="block mb-1 font-semibold text-slate-700 dark:text-slate-300">Objective Pass Criteria <span class="text-rose-400">*</span></label>
+          <textarea id="new-task-criteria" required rows="2" placeholder="Measurable visual, geometric, or behavioral pass benchmark…" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-white"></textarea>
+        </div>
+        <div>
+          <label for="new-task-verify" class="block mb-1 font-semibold text-slate-700 dark:text-slate-300">Live Runtime Verification Method <span class="text-rose-400">*</span></label>
+          <textarea id="new-task-verify" required rows="2" placeholder="Exact live app state, interaction, or screenshot check…" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 dark:bg-slate-900 dark:border-slate-700 dark:text-white"></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <button type="button" onclick="closeAddTaskModal()" class="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700 dark:hover:bg-slate-800 cursor-pointer">
+            Cancel
+          </button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 rounded-lg shadow cursor-pointer">
+            Add Task to Contract
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Screenshot Lightbox Modal -->
+  <div
+    id="lightbox-modal"
+    hidden
+    class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    onclick="if (event.target === this) closeLightbox()"
+  >
+    <div class="relative max-w-6xl max-h-[92vh] flex flex-col items-center gap-2">
+      <div class="w-full flex items-center justify-between text-white text-xs px-1">
+        <span id="lightbox-caption" class="font-medium truncate"></span>
+        <button type="button" onclick="closeLightbox()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white cursor-pointer">
+          Close (Esc)
+        </button>
+      </div>
+      <img id="lightbox-img" src="" alt="Screenshot preview" class="max-h-[84vh] max-w-full rounded-xl border border-slate-700 shadow-2xl object-contain bg-slate-950" />
+    </div>
+  </div>
+
+  <!-- Flowbite Toast Stack -->
+  <div id="toast-container" class="fixed bottom-20 right-4 z-[70] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Flowbite JS CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/flowbite@5.0.0/dist/flowbite.min.js" defer></script>
+
+  <script>
+    const APP_STATE = {
+      data: null,
+      activeTab: 'tasks', // tasks | progress | verified
+      taskViewMode: 'board', // board | table
+      selectedReqId: null,
+      drawerPanelMode: null, // null | 'needs-fix' | 'record-check'
+      filters: {
+        search: '',
+        priority: 'all',
+        category: 'all',
+        openOnly: false,
+      },
+      dragReqId: null,
+      sse: null,
+    };
+
+    const PHASES = [
+      { num: 1, label: 'Baseline', sub: 'G1 · Before state' },
+      { num: 2, label: 'Contract', sub: 'G3 · Atomic REQs' },
+      { num: 3, label: 'Alignment', sub: 'G2 · Scope & UI' },
+      { num: 4, label: 'Build', sub: 'Live progress' },
+      { num: 5, label: 'PM Verify', sub: 'G4 · Runtime loop' },
+      { num: 6, label: 'Sign-Off', sub: 'G5–G6 · 0 drift' },
+    ];
+
+    const KANBAN_COLUMNS = [
+      {
+        key: 'backlog',
+        title: 'Backlog / Pending',
+        statuses: ['PENDING'],
+        dropTargetStatus: 'PENDING',
+        dotClass: 'bg-slate-400',
+        headerBg: 'bg-slate-100/90 dark:bg-slate-900/80',
+        badgeClass: 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-300',
+      },
+      {
+        key: 'active',
+        title: 'In Progress / Review',
+        statuses: ['IN_PROGRESS', 'IN_REVIEW'],
+        dropTargetStatus: 'IN_PROGRESS',
+        dotClass: 'bg-indigo-400',
+        headerBg: 'bg-indigo-50/90 dark:bg-indigo-500/10',
+        badgeClass: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300',
+      },
+      {
+        key: 'needs-fix',
+        title: 'Needs Fix',
+        statuses: ['FAIL', 'PARTIAL'],
+        dropTargetStatus: 'FAIL',
+        dotClass: 'bg-rose-400',
+        headerBg: 'bg-rose-50/90 dark:bg-rose-500/10',
+        badgeClass: 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300',
+      },
+      {
+        key: 'verified',
+        title: 'Verified (Pass)',
+        statuses: ['PASS'],
+        dropTargetStatus: 'PASS',
+        dotClass: 'bg-emerald-400',
+        headerBg: 'bg-emerald-50/90 dark:bg-emerald-500/10',
+        badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300',
+      },
+    ];
+
+    function escHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function shortFilename(p) {
+      if (!p) return '';
+      const parts = String(p).split(/[\\/]/);
+      return parts[parts.length - 1] || p;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '';
+      try {
+        return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      } catch {
+        return iso;
+      }
+    }
+
+    function imgUrl(filePath) {
+      return `/api/image?path=${encodeURIComponent(filePath)}`;
+    }
+
+    function statusBadgeClasses(status) {
+      switch (status) {
+        case 'PASS':
+          return 'bg-emerald-100 text-emerald-800 border-emerald-300/70 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30';
+        case 'FAIL':
+          return 'bg-rose-100 text-rose-800 border-rose-300/70 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30';
+        case 'PARTIAL':
+          return 'bg-amber-100 text-amber-800 border-amber-300/70 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30';
+        case 'IN_PROGRESS':
+          return 'bg-blue-100 text-blue-800 border-blue-300/70 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-400/30';
+        case 'IN_REVIEW':
+          return 'bg-indigo-100 text-indigo-800 border-indigo-300/70 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-400/30';
+        default:
+          return 'bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+      }
+    }
+
+    function priorityBadgeClasses(priority) {
+      switch (priority) {
+        case 'critical':
+          return 'bg-rose-100 text-rose-800 border border-rose-300/70 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-400/30';
+        case 'high':
+          return 'bg-amber-100 text-amber-800 border border-amber-300/70 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-400/30';
+        case 'low':
+          return 'bg-slate-200 text-slate-600 border border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700';
+        default:
+          return 'bg-cyan-100 text-cyan-800 border border-cyan-300/70 dark:bg-cyan-500/20 dark:text-cyan-300 dark:border-cyan-400/30';
+      }
+    }
+
+    function statusLabel(status) {
+      switch (status) {
+        case 'IN_PROGRESS': return 'In Progress';
+        case 'IN_REVIEW': return 'In Review';
+        case 'PASS': return 'Verified ✓';
+        case 'FAIL': return 'Needs Fix';
+        case 'PARTIAL': return 'Partial';
+        default: return 'Pending';
+      }
+    }
+
+    function showToast(message, tone = 'info') {
+      const container = document.getElementById('toast-container');
+      const toneClass =
+        tone === 'success'
+          ? 'bg-emerald-600 text-white border-emerald-400/50'
+          : tone === 'error'
+          ? 'bg-rose-600 text-white border-rose-400/50'
+          : tone === 'warn'
+          ? 'bg-amber-600 text-white border-amber-400/50'
+          : 'bg-indigo-600 text-white border-indigo-400/50';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-semibold flex items-center justify-between gap-3 ${toneClass}`;
+      el.innerHTML = `<span>${escHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 250ms ease';
+        setTimeout(() => el.remove(), 260);
+      }, 3400);
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const isDark = root.classList.toggle('dark');
+      try {
+        localStorage.setItem('ta-pm-theme', isDark ? 'dark' : 'light');
+      } catch (e) {}
+    }
+
+    function switchTab(tab) {
+      APP_STATE.activeTab = tab;
+      renderAll();
+    }
+
+    function setTaskViewMode(mode) {
+      APP_STATE.taskViewMode = mode;
+      renderTasksSection();
+    }
+
+    function setCategoryFilter(cat) {
+      APP_STATE.filters.category = cat;
+      renderTasksSection();
+    }
+
+    function handleFilterChange() {
+      APP_STATE.filters.search = (document.getElementById('filter-search').value || '').trim().toLowerCase();
+      APP_STATE.filters.priority = document.getElementById('filter-priority').value || 'all';
+      renderTasksSection();
+    }
+
+    function toggleBlockersFilter() {
+      APP_STATE.filters.openOnly = !APP_STATE.filters.openOnly;
+      renderTasksSection();
+    }
+
+    function getFilteredReqs() {
+      const reqs = APP_STATE.data?.ledger?.requirements || [];
+      return reqs.filter((r) => {
+        if (APP_STATE.filters.openOnly && r.status === 'PASS') return false;
+        if (APP_STATE.filters.priority !== 'all' && r.priority !== APP_STATE.filters.priority) return false;
+        if (APP_STATE.filters.category !== 'all' && (r.category || 'General') !== APP_STATE.filters.category) return false;
+        if (APP_STATE.filters.search) {
+          const hay = [
+            r.id,
+            r.title,
+            r.quote,
+            r.criteria,
+            r.category,
+            r.latestEvidence,
+            ...(r.notes || []).map((n) => n.text),
+          ]
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(APP_STATE.filters.search)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderAll() {
+      if (!APP_STATE.data) return;
+      const { ledger, evaluation, phase } = APP_STATE.data;
+
+      // Top Navbar Metadata
+      document.title = `${ledger.title} · Task Adherence Project Manager`;
+      document.getElementById('project-title').textContent = ledger.title;
+      document.getElementById('project-target').textContent = `${ledger.target} · Baseline · Atomic Contract · Live Runtime Parity`;
+
+      const phaseObj = PHASES.find((p) => p.num === phase) || PHASES[0];
+      document.getElementById('badge-phase').textContent = `PHASE ${phase}/6: ${phaseObj.label.toUpperCase()}`;
+
+      // Overall Gate Pill
+      const gatePill = document.getElementById('gate-pill');
+      if (evaluation.passed) {
+        gatePill.className = 'px-2.5 py-1 text-xs font-semibold rounded-full border transition cursor-pointer bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30';
+        gatePill.textContent = `${evaluation.gatesPassed}/${evaluation.totalGates} GATES PASS ✓`;
+      } else {
+        gatePill.className = 'px-2.5 py-1 text-xs font-semibold rounded-full border transition cursor-pointer bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-500/20 dark:text-rose-300 dark:border-rose-500/30';
+        gatePill.textContent = `${evaluation.blockers.length} BLOCKER${evaluation.blockers.length === 1 ? '' : 'S'}`;
+      }
+
+      // Integrated Navbar Tabs
+      const tabDefs = ['tasks', 'progress', 'verified'];
+      for (const t of tabDefs) {
+        const btn = document.getElementById(`tab-${t}`);
+        const active = APP_STATE.activeTab === t;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.className = active
+          ? 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white shadow-sm whitespace-nowrap cursor-pointer'
+          : 'tab-btn px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer';
+      }
+
+      const blockerBadge = document.getElementById('tab-blockers-count');
+      if (evaluation.blockers.length > 0) {
+        blockerBadge.textContent = String(evaluation.blockers.length);
+        blockerBadge.hidden = false;
+      } else {
+        blockerBadge.hidden = true;
+      }
+      document.getElementById('tab-verified-count').textContent = String(evaluation.passedReqs);
+
+      // Section Visibility
+      document.getElementById('section-tasks').hidden = APP_STATE.activeTab !== 'tasks';
+      document.getElementById('section-progress').hidden = APP_STATE.activeTab !== 'progress';
+      document.getElementById('section-verified').hidden = APP_STATE.activeTab !== 'verified';
+
+      renderTasksSection();
+      renderProgressSection();
+      renderVerifiedSection();
+      renderBottomDock();
+
+      if (APP_STATE.selectedReqId) {
+        renderTaskDrawer(APP_STATE.selectedReqId);
+      }
+    }
+
+    function renderTasksSection() {
+      const { ledger, evaluation, phase } = APP_STATE.data;
+
+      // 1. 6-Phase Step Tiles (Matches teamwork-rl-optimize Stepper Card)
+      document.getElementById('phase-stepper').innerHTML = PHASES.map((p) => {
+        const isDone = p.num < phase || (p.num === 6 && evaluation.passed);
+        const isCurrent = p.num === phase && !isDone;
+        const cardCls = isDone
+          ? 'border-emerald-300/80 bg-emerald-50/80 dark:border-emerald-500/35 dark:bg-emerald-500/10'
+          : isCurrent
+          ? 'border-indigo-400 bg-indigo-50 dark:border-indigo-400/70 dark:bg-indigo-500/15 ring-1 ring-indigo-500/30'
+          : 'border-slate-200 bg-slate-100/60 dark:border-slate-800 dark:bg-slate-900/50';
+        const circleCls = isDone
+          ? 'bg-emerald-500 text-slate-950'
+          : isCurrent
+          ? 'bg-indigo-500 text-white'
+          : 'bg-slate-300 text-slate-700 dark:bg-slate-800 dark:text-slate-400';
+        return `
+          <li class="rounded-xl border px-3 py-2 flex items-center gap-2.5 min-w-0 ${cardCls}">
+            <span class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${circleCls}">
+              ${isDone ? '✓' : p.num}
+            </span>
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 dark:text-white truncate">${escHtml(p.label)}</div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">${escHtml(p.sub)}</div>
+            </div>
+          </li>
+        `;
+      }).join('');
+
+      // 2. Contextual Phase 3 Alignment Gate Banner
+      const alignBanner = document.getElementById('alignment-banner');
+      const align = ledger.alignment || {};
+      if (align.status === 'pending-user' || align.status === 'unset') {
+        alignBanner.hidden = false;
+        const rows = [];
+        if (align.questions) rows.push(`<div><strong class="text-amber-700 dark:text-amber-300">Questions:</strong> ${escHtml(align.questions)}</div>`);
+        if (align.uiOptions) rows.push(`<div><strong class="text-amber-700 dark:text-amber-300">UI Options:</strong> ${escHtml(align.uiOptions)}</div>`);
+        if (align.featureImpacts) rows.push(`<div><strong class="text-amber-700 dark:text-amber-300">Feature Impacts:</strong> ${escHtml(align.featureImpacts)}</div>`);
+        if (rows.length === 0) rows.push('<div>Alignment gate has not been resolved yet. Approve once scope &amp; UI direction are confirmed.</div>');
+        document.getElementById('alignment-banner-details').innerHTML = rows.join('');
+      } else {
+        alignBanner.hidden = true;
+      }
+
+      // 3. Board / Table Switcher Buttons
+      const btnBoard = document.getElementById('btn-mode-board');
+      const btnTable = document.getElementById('btn-mode-table');
+      btnBoard.className = APP_STATE.taskViewMode === 'board'
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer bg-indigo-600 text-white shadow-sm'
+        : 'px-3 py-1.5 text-xs font-medium rounded-md transition cursor-pointer text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white';
+      btnTable.className = APP_STATE.taskViewMode === 'table'
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer bg-indigo-600 text-white shadow-sm'
+        : 'px-3 py-1.5 text-xs font-medium rounded-md transition cursor-pointer text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white';
+
+      // 4. Category Filter Pills (Matches pm_ui.html rounded-full indigo pills)
+      const categories = Array.from(new Set((ledger.requirements || []).map((r) => r.category || 'General'))).sort();
+      if (APP_STATE.filters.category !== 'all' && !categories.includes(APP_STATE.filters.category)) {
+        APP_STATE.filters.category = 'all';
+      }
+      const pillDefs = [{ key: 'all', label: 'All Tasks' }, ...categories.map((c) => ({ key: c, label: c }))];
+      document.getElementById('category-pills').innerHTML = pillDefs
+        .map((c) => {
+          const active = APP_STATE.filters.category === c.key;
+          const cls = active
+            ? 'px-3 py-1.5 text-xs font-semibold rounded-full bg-indigo-600 text-white cursor-pointer'
+            : 'px-3 py-1.5 text-xs font-medium rounded-full bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer';
+          return `<button type="button" onclick="setCategoryFilter('${escHtml(c.key)}')" class="${cls}">${escHtml(c.label)}</button>`;
+        })
+        .join('');
+
+      const openBtn = document.getElementById('filter-blockers-btn');
+      openBtn.className = APP_STATE.filters.openOnly
+        ? 'px-3 py-1.5 text-xs font-semibold rounded-full bg-indigo-600 text-white cursor-pointer'
+        : 'px-3 py-1.5 text-xs font-medium rounded-full border border-slate-300 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 cursor-pointer';
+
+      document.getElementById('view-board').hidden = APP_STATE.taskViewMode !== 'board';
+      document.getElementById('view-table').hidden = APP_STATE.taskViewMode !== 'table';
+
+      const reqs = getFilteredReqs();
+
+      // 5. Render Kanban Columns
+      document.getElementById('view-board').innerHTML = KANBAN_COLUMNS.map((col) => {
+        const items = reqs.filter((r) => col.statuses.includes(r.status));
+        const cardsHtml =
+          items.length === 0
+            ? `<div class="p-4 text-center text-xs text-slate-400 dark:text-slate-500 border border-dashed border-slate-300 dark:border-slate-800 rounded-xl">No tasks in this column</div>`
+            : items.map((r) => renderKanbanCard(r)).join('');
+        return `
+          <div
+            class="glass-card rounded-2xl flex flex-col min-h-[200px] overflow-hidden"
+            data-drop-status="${col.dropTargetStatus}"
+            ondragover="handleDragOver(event)"
+            ondragleave="handleDragLeave(event)"
+            ondrop="handleDrop(event, '${col.dropTargetStatus}')"
+          >
+            <div class="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between ${col.headerBg}">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0 ${col.dotClass}"></span>
+                <h3 class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escHtml(col.title)}</h3>
+              </div>
+              <span class="px-2 py-0.5 text-[11px] font-bold rounded-full ${col.badgeClass}">${items.length}</span>
+            </div>
+            <div class="p-3 space-y-3 flex-1">
+              ${cardsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 6. Render Flowbite Table
+      const tbody = document.getElementById('table-body');
+      if (reqs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="px-4 py-8 text-center text-xs text-slate-500">No requirements match the current filter.</td></tr>`;
+      } else {
+        tbody.innerHTML = reqs
+          .map((r) => {
+            const ev = r.latestBeforeVsAfter || r.latestEvidence || 'Not verified yet';
+            return `
+              <tr onclick="openTaskDrawer('${escHtml(r.id)}')" class="hover:bg-indigo-50/50 dark:hover:bg-slate-800/60 cursor-pointer transition">
+                <td class="px-4 py-3 font-mono text-xs font-bold text-indigo-600 dark:text-indigo-300 whitespace-nowrap">${escHtml(r.id)}</td>
+                <td class="px-4 py-3 min-w-[220px]">
+                  <div class="font-semibold text-slate-900 dark:text-white text-xs sm:text-sm">${escHtml(r.title)}</div>
+                  <div class="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5">“${escHtml(r.quote)}”</div>
+                </td>
+                <td class="px-3 py-3 whitespace-nowrap">
+                  <span class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300">${escHtml(r.category)}</span>
+                </td>
+                <td class="px-3 py-3 whitespace-nowrap">
+                  <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full capitalize ${priorityBadgeClasses(r.priority)}">${escHtml(r.priority)}</span>
+                </td>
+                <td class="px-3 py-3 whitespace-nowrap">
+                  <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full border ${statusBadgeClasses(r.status)}">${escHtml(statusLabel(r.status))}</span>
+                </td>
+                <td class="px-3 py-3 font-mono text-xs whitespace-nowrap">${r.latestRound > 0 ? `R${r.latestRound}` : '—'}</td>
+                <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 max-w-xs truncate" title="${escHtml(r.latestEvidence || '')}">${escHtml(ev)}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                  <button type="button" onclick="event.stopPropagation(); openTaskDrawer('${escHtml(r.id)}')" class="text-xs font-semibold text-indigo-600 hover:text-indigo-500 dark:text-cyan-300 dark:hover:text-cyan-200 cursor-pointer">
+                    Inspect →
+                  </button>
+                </td>
+              </tr>
+            `;
+          })
+          .join('');
+      }
+    }
+
+    function renderKanbanCard(r) {
+      const shotCount = (r.beforeScreenshots?.length || 0) + (r.afterScreenshots?.length || 0);
+      const noteCount = r.notes?.length || 0;
+      const hasUserNote = (r.notes || []).some((n) => n.author === 'user');
+      const subPill =
+        r.status === 'IN_REVIEW' || r.status === 'PARTIAL'
+          ? `<span class="px-1.5 py-0.5 text-[10px] font-semibold rounded-full border ${statusBadgeClasses(r.status)}">${escHtml(statusLabel(r.status))}</span>`
+          : '';
+      const deltaBlock = r.latestBeforeVsAfter
+        ? `<div class="mt-2.5 px-2.5 py-1.5 rounded-lg text-[11px] bg-slate-100 border border-slate-200 text-slate-700 dark:bg-slate-950/60 dark:border-slate-800 dark:text-emerald-300 truncate" title="${escHtml(r.latestBeforeVsAfter)}"><span class="font-semibold text-slate-500 dark:text-slate-400">Delta:</span> ${escHtml(r.latestBeforeVsAfter)}</div>`
+        : '';
+
+      return `
+        <article
+          draggable="true"
+          ondragstart="handleDragStart(event, '${escHtml(r.id)}')"
+          onclick="openTaskDrawer('${escHtml(r.id)}')"
+          class="group rounded-xl p-3.5 bg-white border border-slate-200 hover:border-indigo-400 dark:bg-slate-900/75 dark:border-slate-800 dark:hover:border-indigo-400/70 transition-all cursor-pointer shadow-xs"
+        >
+          <div class="flex items-center justify-between gap-1.5 mb-1.5">
+            <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+              <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-300/60 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-400/30">${escHtml(r.id)}</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full capitalize ${priorityBadgeClasses(r.priority)}">${escHtml(r.priority)}</span>
+              ${subPill}
+            </div>
+            ${r.latestRound > 0 ? `<span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 shrink-0">R${r.latestRound}</span>` : ''}
+          </div>
+          <h4 class="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white leading-snug group-hover:text-indigo-600 dark:group-hover:text-cyan-300 transition-colors">
+            ${escHtml(r.title)}
+          </h4>
+          <p class="mt-1 text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
+            “${escHtml(r.quote)}”
+          </p>
+          ${deltaBlock}
+          <div class="mt-3 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800/90 dark:text-slate-300 truncate max-w-[120px]">${escHtml(r.category)}</span>
+            <div class="flex items-center gap-2 shrink-0">
+              ${shotCount > 0 ? `<span class="inline-flex items-center gap-0.5 text-cyan-700 dark:text-cyan-300" title="${shotCount} attached screenshot(s)"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>${shotCount}</span>` : ''}
+              ${noteCount > 0 ? `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full ${hasUserNote ? 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300 font-semibold' : ''}" title="${noteCount} PM note(s)"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/></svg>${noteCount}</span>` : ''}
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderProgressSection() {
+      const { ledger, evaluation, phase } = APP_STATE.data;
+      const totalRounds = (ledger.requirements || []).reduce((acc, r) => acc + (r.history?.length || 0), 0);
+
+      // Active Target Banner
+      document.getElementById('live-goal-icon').textContent = evaluation.passed ? '🏆' : '🎯';
+      document.getElementById('live-goal-title').textContent = evaluation.passed
+        ? 'ADHERENCE BENCHMARK · 100% ACHIEVED!'
+        : `ADHERENCE BENCHMARK · PHASE ${phase}/6 IN PROGRESS`;
+      document.getElementById('live-goal-detail').textContent = evaluation.passed
+        ? `All ${evaluation.totalReqs} requirements verified live · ${evaluation.gatesPassed}/${evaluation.totalGates} mechanical gates PASS · 0 unintended drift`
+        : `${evaluation.passedReqs} of ${evaluation.totalReqs} requirements verified live · ${evaluation.blockers.length} blocker(s) remaining`;
+      document.getElementById('live-goal-pct').textContent = `${evaluation.completionPct}%`;
+      document.getElementById('live-goal-bar').style.width = `${evaluation.completionPct}%`;
+
+      // 4 Hero Glass KPI Cards
+      document.getElementById('kpi-pct').textContent = `${evaluation.completionPct}%`;
+      document.getElementById('kpi-req-ratio').textContent = `${evaluation.passedReqs}/${evaluation.totalReqs} verified`;
+      document.getElementById('kpi-rounds-label').textContent = `${totalRounds} live runtime check round${totalRounds === 1 ? '' : 's'} logged`;
+
+      document.getElementById('kpi-shield-pills').innerHTML = evaluation.gates
+        .map((g) => {
+          const shortNames = { G1: 'Baseline', G2: 'Align', G3: 'Contract', G4: 'Runtime', G5: 'UI Drift', G6: 'Features' };
+          const cls = g.passed
+            ? 'bg-emerald-100 text-emerald-800 border-emerald-300/70 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30'
+            : 'bg-amber-100 text-amber-800 border-amber-300/70 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30';
+          return `<span title="${escHtml(g.id + ': ' + g.detail)}" class="px-2 py-0.5 text-[11px] font-semibold rounded-full border ${cls}">${escHtml(shortNames[g.id] || g.id)} ${g.passed ? '✓' : '…'}</span>`;
+        })
+        .join('');
+      document.getElementById('kpi-regression-summary').textContent =
+        `${evaluation.uiDriftCount} UI-drift audit(s) · ${evaluation.featureCheckCount} existing-feature check(s)`;
+
+      const phaseObj = PHASES.find((p) => p.num === phase) || PHASES[0];
+      document.getElementById('kpi-phase-label').textContent = `Phase ${phase} · ${phaseObj.label}`;
+      document.getElementById('kpi-align-label').textContent = `Alignment gate: ${ledger.alignment?.status || 'unset'}`;
+
+      const gatePct = Math.round((evaluation.gatesPassed / Math.max(1, evaluation.totalGates)) * 100);
+      document.getElementById('kpi-bar-req-pct').textContent = `${evaluation.completionPct}%`;
+      document.getElementById('kpi-bar-req').style.width = `${evaluation.completionPct}%`;
+      document.getElementById('kpi-bar-gate-pct').textContent = `${evaluation.gatesPassed}/${evaluation.totalGates}`;
+      document.getElementById('kpi-bar-gate').style.width = `${gatePct}%`;
+
+      // SVG Verification Trajectory Chart
+      renderTrajectorySVG(ledger);
+
+      // 6 Mechanical Gates List
+      const gateSummary = document.getElementById('audits-gate-summary');
+      gateSummary.textContent = evaluation.passed ? 'ALL 6 PASS ✓' : `${evaluation.blockers.length} BLOCKER(S)`;
+      gateSummary.className = evaluation.passed
+        ? 'px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+        : 'px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300';
+
+      document.getElementById('audits-gates-list').innerHTML = evaluation.gates
+        .map((g) => {
+          const badge = g.passed
+            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+            : 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300';
+          return `
+            <div class="rounded-xl bg-slate-100/80 border border-slate-200 dark:bg-slate-900/70 dark:border-slate-800 p-3 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-slate-900 dark:text-white">
+                  <span class="font-mono text-indigo-600 dark:text-indigo-300">${escHtml(g.id)}</span> · ${escHtml(g.name)}
+                </div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate" title="${escHtml(g.detail)}">${escHtml(g.detail)}</div>
+              </div>
+              <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full shrink-0 ${badge}">${g.passed ? 'PASS ✓' : 'OPEN'}</span>
+            </div>
+          `;
+        })
+        .join('');
+
+      // Directives / Open Blockers Box
+      const dirBox = document.getElementById('blockers-directives-box');
+      dirBox.innerHTML =
+        `<div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Next PM Gate Directives</div>` +
+        (evaluation.blockers.length
+          ? evaluation.blockers
+              .slice(0, 4)
+              .map(
+                (b) =>
+                  `<div class="text-xs text-slate-700 dark:text-slate-300 bg-slate-100/80 dark:bg-slate-900/60 rounded-lg px-2.5 py-1.5 border border-slate-200 dark:border-slate-800"><span class="font-semibold text-rose-600 dark:text-rose-300">Blocker:</span> ${escHtml(b)}</div>`
+              )
+              .join('')
+          : '<div class="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/10 rounded-lg px-2.5 py-1.5 border border-emerald-200 dark:border-emerald-500/30">All 6 mechanical gates green — ready for final PM benchmark sign-off.</div>');
+
+      // Fix-and-Reloop History + Regression Audits Grid
+      const grid = document.getElementById('repairs-and-regressions-grid');
+      const cards = [];
+
+      // Failed / Partial rounds
+      for (const r of ledger.requirements || []) {
+        for (const h of r.history || []) {
+          if (h.status === 'FAIL' || h.status === 'PARTIAL') {
+            const resolved = r.status === 'PASS';
+            cards.push(`
+              <div onclick="openTaskDrawer('${escHtml(r.id)}')" class="cursor-pointer rounded-xl p-3.5 border ${resolved ? 'border-cyan-500/35 bg-cyan-50/60 dark:bg-cyan-500/10' : 'border-amber-500/40 bg-amber-50/70 dark:bg-amber-500/10'}">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-slate-900 dark:text-white">${escHtml(r.id)} · Round ${h.round} (${escHtml(r.title)})</span>
+                  <span class="px-2 py-0.5 text-[10px] font-bold rounded-full ${resolved ? 'bg-cyan-500/25 text-cyan-800 dark:text-cyan-200' : 'bg-amber-500/25 text-amber-800 dark:text-amber-200'}">
+                    ${resolved ? 'FIXED IN R' + r.latestRound + ' ✓' : h.status}
+                  </span>
+                </div>
+                <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">${escHtml(h.evidence)}</div>
+              </div>
+            `);
+          }
+        }
+      }
+
+      // Regression audit cards (G5 UI Drift + G6 Features)
+      for (const reg of ledger.regressions || []) {
+        const ok = reg.status === 'PASS';
+        cards.push(`
+          <div class="rounded-xl p-3.5 border ${ok ? 'border-emerald-500/35 bg-emerald-50/60 dark:bg-emerald-500/10' : 'border-rose-500/40 bg-rose-50/70 dark:bg-rose-500/10'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-900 dark:text-white"><code class="text-indigo-600 dark:text-indigo-300">${escHtml(reg.kind)}</code> · ${escHtml(reg.area)}</span>
+              <span class="px-2 py-0.5 text-[10px] font-bold rounded-full ${ok ? 'bg-emerald-500/25 text-emerald-800 dark:text-emerald-200' : 'bg-rose-500/25 text-rose-800 dark:text-rose-200'}">${escHtml(reg.status)}</span>
+            </div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">${escHtml(reg.evidence)}</div>
+          </div>
+        `);
+      }
+
+      grid.innerHTML =
+        cards.length > 0
+          ? cards.join('')
+          : '<div class="col-span-2 text-xs text-slate-500">No failed rounds or regression audits recorded yet.</div>';
+    }
+
+    function renderTrajectorySVG(ledger) {
+      const box = document.getElementById('chart-trajectory');
+      const totalReqs = Math.max(1, (ledger.requirements || []).length);
+      const events = [];
+      for (const r of ledger.requirements || []) {
+        for (const h of r.history || []) {
+          events.push({
+            reqId: r.id,
+            round: h.round,
+            status: h.status,
+            checkedAt: h.checkedAt || r.updatedAt || '',
+          });
+        }
+      }
+      events.sort((a, b) => String(a.checkedAt).localeCompare(String(b.checkedAt)));
+
+      if (!events.length) {
+        box.innerHTML = '<span class="text-slate-400">Waiting for Phase 5 live runtime verification checks…</span>';
+        return;
+      }
+
+      const passSet = new Set();
+      const points = events.map((ev, idx) => {
+        if (ev.status === 'PASS') passSet.add(ev.reqId);
+        else passSet.delete(ev.reqId);
+        return {
+          ...ev,
+          seq: idx + 1,
+          pct: Math.round((passSet.size / totalReqs) * 100),
+        };
+      });
+
+      const W = 560, H = 220, padL = 44, padR = 18, padT = 18, padB = 28;
+      const sx = (i) => padL + (points.length === 1 ? (W - padL - padR) / 2 : (i / (points.length - 1)) * (W - padL - padR));
+      const sy = (v) => H - padB - (v / 100) * (H - padT - padB);
+      const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${sx(i).toFixed(1)},${sy(p.pct).toFixed(1)}`).join(' ');
+      const circles = points
+        .map((p, i) => {
+          const x = sx(i).toFixed(1);
+          const y = sy(p.pct).toFixed(1);
+          const fill = p.status === 'PASS' ? '#34d399' : p.status === 'PARTIAL' ? '#fbbf24' : '#f43f5e';
+          return `<circle cx="${x}" cy="${y}" r="5.5" fill="${fill}" stroke="#0f172a" stroke-width="1.5"><title>#${p.seq} ${escHtml(p.reqId)} R${p.round}: ${p.status} (${p.pct}% verified)</title></circle>`;
+        })
+        .join('');
+
+      box.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" class="w-full h-full">
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#334155" stroke-width="1"/>
+          <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#334155" stroke-width="1"/>
+          <line x1="${padL}" y1="${sy(100).toFixed(1)}" x2="${W - padR}" y2="${sy(100).toFixed(1)}" stroke="#38bdf8" stroke-dasharray="6,3" stroke-width="1.4"/>
+          <text x="${W - padR - 4}" y="${(sy(100) - 4).toFixed(1)}" fill="#38bdf8" font-size="10" text-anchor="end">100% Target (${totalReqs}/${totalReqs})</text>
+          <path d="${pathD}" fill="none" stroke="#34d399" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          ${circles}
+          <text x="6" y="${padT + 6}" fill="#94a3b8" font-size="10">100%</text>
+          <text x="6" y="${sy(50) + 3}" fill="#94a3b8" font-size="10">50%</text>
+          <text x="12" y="${H - padB}" fill="#94a3b8" font-size="10">0%</text>
+          <text x="${W / 2}" y="${H - 6}" fill="#64748b" font-size="10" text-anchor="middle">Live Runtime Verification Sequence (${points.length} check${points.length === 1 ? '' : 's'})</text>
+        </svg>
+      `;
+    }
+
+    function renderVerifiedSection() {
+      const { ledger } = APP_STATE.data;
+      const verified = (ledger.requirements || []).filter((r) => r.status === 'PASS');
+
+      // 1. Confirmed Verified Requirement Cards (Matches pm_ui.html #wins-list!)
+      const list = document.getElementById('verified-list');
+      if (!verified.length) {
+        list.innerHTML = `<div class="glass-card rounded-2xl p-8 text-center text-sm text-slate-400">No requirements verified PASS yet. As each item passes live runtime checks with concrete Before → After evidence, its sign-off card appears here automatically.</div>`;
+      } else {
+        list.innerHTML = verified
+          .map((r) => {
+            const hadFixLoop = (r.history || []).some((h) => h.status === 'FAIL' || h.status === 'PARTIAL');
+            const shots = [...(r.beforeScreenshots || []), ...(r.afterScreenshots || [])];
+            return `
+              <article class="glass-card rounded-2xl p-5 space-y-3 border-l-4 border-l-emerald-400">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <h3 class="text-base font-bold text-slate-900 dark:text-white">${escHtml(r.title)}</h3>
+                      <span class="px-2 py-0.5 text-[11px] font-mono font-semibold rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300">${escHtml(r.id)}</span>
+                      <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300">${escHtml(r.category)}</span>
+                      ${hadFixLoop ? `<span class="px-2 py-0.5 text-[11px] font-semibold rounded-full bg-cyan-100 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300">🔧 Verified After Fix Loop (Round ${r.latestRound})</span>` : ''}
+                    </div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Verbatim ask: “${escHtml(r.quote)}”</div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0 min-w-0 max-w-full">
+                    ${r.latestBeforeVsAfter ? `<span class="inline-flex items-center max-w-xs px-3 py-1 rounded-xl bg-emerald-100 border border-emerald-300 text-emerald-800 dark:bg-emerald-500/20 dark:border-emerald-400/40 dark:text-emerald-300 font-bold text-xs" title="${escHtml(r.latestBeforeVsAfter)}"><span class="truncate">${escHtml(r.latestBeforeVsAfter)}</span></span>` : ''}
+                    <button type="button" onclick="openTaskDrawer('${escHtml(r.id)}')" class="px-3 py-1 text-xs font-semibold rounded-lg border border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
+                      Inspect Diff →
+                    </button>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div class="rounded-xl bg-slate-100/80 border border-slate-200 dark:bg-slate-900/70 dark:border-slate-800 p-3">
+                    <div class="font-semibold text-indigo-600 dark:text-indigo-300 mb-1">Objective Pass Criteria</div>
+                    <p class="text-slate-700 dark:text-slate-200 leading-relaxed">${escHtml(r.criteria)}</p>
+                  </div>
+                  <div class="rounded-xl bg-slate-100/80 border border-slate-200 dark:bg-slate-900/70 dark:border-slate-800 p-3">
+                    <div class="font-semibold text-emerald-600 dark:text-emerald-300 mb-1">Live Runtime Evidence (Round ${r.latestRound})</div>
+                    <p class="text-slate-700 dark:text-slate-200 leading-relaxed">${escHtml(r.latestEvidence)}</p>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80 text-[11px]">
+                  <div class="flex flex-wrap gap-1.5">
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Runtime Verified ✓</span>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">Gate G4 Guardrails ✓</span>
+                    ${shots.length > 0 ? `<span class="px-2 py-0.5 rounded-full bg-cyan-100 text-cyan-800 dark:bg-cyan-500/15 dark:text-cyan-300">${shots.length} Visual Diff Asset${shots.length === 1 ? '' : 's'} ✓</span>` : ''}
+                  </div>
+                  <div class="text-slate-500 dark:text-slate-400 font-mono">Updated ${escHtml(formatTime(r.updatedAt))}</div>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+      }
+
+      // 2. Phase 1 Baseline Card
+      const base = ledger.baseline || {};
+      const baseBadge = document.getElementById('audits-baseline-badge');
+      baseBadge.textContent = base.documented ? 'DOCUMENTED ✓' : 'MISSING';
+      baseBadge.className = base.documented
+        ? 'px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+        : 'px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300';
+
+      const protectedTags = (base.protectedAreas || []).length
+        ? base.protectedAreas
+            .map((a) => `<span class="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700">${escHtml(a)}</span>`)
+            .join('')
+        : '<span class="text-slate-500">None listed</span>';
+
+      const baseGallery = (base.screenshots || []).length
+        ? `<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-2">${base.screenshots
+            .map(
+              (s) => `
+              <button type="button" onclick="openLightbox('${escHtml(imgUrl(s))}', 'BASELINE BEFORE · ${escHtml(shortFilename(s))}')" class="group relative rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 bg-slate-200 dark:bg-slate-900 cursor-pointer text-left">
+                <img src="${escHtml(imgUrl(s))}" alt="${escHtml(shortFilename(s))}" class="w-full h-24 object-cover group-hover:scale-105 transition" />
+                <div class="px-2 py-1 text-[10px] font-mono truncate bg-white/95 dark:bg-slate-950/90 text-slate-700 dark:text-slate-300">${escHtml(shortFilename(s))}</div>
+              </button>`
+            )
+            .join('')}</div>`
+        : '';
+
+      document.getElementById('audits-baseline-content').innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="p-3 rounded-xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+            <div class="font-semibold text-indigo-600 dark:text-indigo-300 mb-1">UI State Before Changes</div>
+            <p class="text-slate-700 dark:text-slate-300 leading-relaxed">${escHtml(base.uiState || 'Not documented yet.')}</p>
+          </div>
+          <div class="p-3 rounded-xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+            <div class="font-semibold text-cyan-700 dark:text-cyan-300 mb-1">Working Functionality Before Changes</div>
+            <p class="text-slate-700 dark:text-slate-300 leading-relaxed">${escHtml(base.functionality || 'Not documented yet.')}</p>
+          </div>
+        </div>
+        <div>
+          <div class="font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Protected Non-Goals</div>
+          <div class="flex flex-wrap gap-1.5">${protectedTags}</div>
+        </div>
+        ${baseGallery ? `<div><div class="font-semibold text-slate-600 dark:text-slate-400">BEFORE Baseline Screenshots</div>${baseGallery}</div>` : ''}
+      `;
+
+      // 3. Quick PM Note Select Options
+      const steerSelect = document.getElementById('steer-req-select');
+      const prevSel = steerSelect.value;
+      const reqs = ledger.requirements || [];
+      steerSelect.innerHTML = reqs.length
+        ? reqs.map((r) => `<option value="${escHtml(r.id)}">${escHtml(r.id)} — ${escHtml(r.title)}</option>`).join('')
+        : '<option value="">No requirements yet</option>';
+      if (reqs.some((r) => r.id === prevSel)) steerSelect.value = prevSel;
+
+      // 4. Alignment Pill & Live Activity Feed
+      const align = ledger.alignment || {};
+      const alignPill = document.getElementById('audits-align-pill');
+      alignPill.textContent = `Align: ${align.status || 'unset'}`;
+      alignPill.className =
+        align.status === 'approved' || align.status === 'clear'
+          ? 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+          : 'px-2 py-0.5 text-[11px] font-semibold rounded-full bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300';
+
+      const items = [...(ledger.activityLog || [])].reverse().slice(0, 30);
+      document.getElementById('audits-activity-list').innerHTML =
+        items.length === 0
+          ? '<li class="text-slate-500">No activity recorded yet.</li>'
+          : items
+              .map((ev) => {
+                const actorCls =
+                  ev.actor === 'user'
+                    ? 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300'
+                    : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+                return `
+                  <li class="flex items-start gap-2 pb-2 border-b border-slate-200/70 dark:border-slate-800/70 last:border-0">
+                    <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded shrink-0 ${actorCls}">${escHtml(ev.actor || 'agent')}</span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-slate-800 dark:text-slate-200 break-words">${escHtml(ev.summary)}</div>
+                      <div class="text-[10px] text-slate-400 dark:text-slate-500">${escHtml(formatTime(ev.timestamp))}</div>
+                    </div>
+                  </li>
+                `;
+              })
+              .join('');
+    }
+
+    function renderBottomDock() {
+      const { ledger, evaluation } = APP_STATE.data;
+      document.getElementById('dock-verified').textContent = String(evaluation.passedReqs);
+      document.getElementById('dock-total').textContent = String(evaluation.totalReqs);
+      document.getElementById('dock-pct-text').textContent = `${evaluation.completionPct}%`;
+      const pctBar = document.getElementById('dock-pct-bar');
+      pctBar.style.width = `${evaluation.completionPct}%`;
+      pctBar.className = `${evaluation.passed ? 'bg-emerald-400' : 'bg-indigo-500'} h-2 rounded-full transition-all duration-300`;
+
+      const gatePct = Math.round((evaluation.gatesPassed / Math.max(1, evaluation.totalGates)) * 100);
+      document.getElementById('dock-gates-text').textContent = `${evaluation.gatesPassed}/${evaluation.totalGates}`;
+      document.getElementById('dock-gates-bar').style.width = `${gatePct}%`;
+
+      const pill = document.getElementById('dock-status-pill');
+      if (evaluation.passed) {
+        pill.className = 'hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+        pill.textContent = '✓ 6/6 Gates Ready for Sign-Off';
+      } else {
+        pill.className = 'hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg border bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+        pill.textContent = `⚠ ${evaluation.blockers.length} Gate Blocker${evaluation.blockers.length === 1 ? '' : 's'} Open`;
+      }
+
+      const cta = document.getElementById('dock-cta-btn');
+      const alignPending = ledger.alignment?.status === 'pending-user' || ledger.alignment?.status === 'unset';
+      if (alignPending) {
+        cta.textContent = 'Review & Approve Alignment →';
+        cta.onclick = () => {
+          switchTab('tasks');
+          document.getElementById('alignment-banner')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        };
+      } else if (evaluation.passed) {
+        cta.textContent = 'Copy Sign-Off Report ✓';
+        cta.onclick = () => exportMarkdownReport();
+      } else {
+        cta.textContent = '+ Add Task Item';
+        cta.onclick = () => openAddTaskModal();
+      }
+    }
+
+    // Slide-Over Task Detail Drawer
+    function openTaskDrawer(reqId, panelMode = null) {
+      APP_STATE.selectedReqId = reqId;
+      APP_STATE.drawerPanelMode = panelMode;
+      document.getElementById('task-drawer').hidden = false;
+      renderTaskDrawer(reqId);
+    }
+
+    function closeTaskDrawer() {
+      APP_STATE.selectedReqId = null;
+      APP_STATE.drawerPanelMode = null;
+      document.getElementById('task-drawer').hidden = true;
+    }
+
+    function renderTaskDrawer(reqId) {
+      const ledger = APP_STATE.data?.ledger;
+      const req = (ledger?.requirements || []).find((r) => r.id === reqId);
+      if (!req) {
+        closeTaskDrawer();
+        return;
+      }
+
+      document.getElementById('drawer-req-id').textContent = req.id;
+      const badge = document.getElementById('drawer-status-badge');
+      badge.textContent = statusLabel(req.status);
+      badge.className = `text-xs font-semibold px-2.5 py-0.5 rounded-full border ${statusBadgeClasses(req.status)}`;
+      document.getElementById('drawer-priority-select').value = req.priority;
+      document.getElementById('drawer-category-input').value = req.category;
+      document.getElementById('drawer-title').textContent = req.title;
+
+      const beforeShots =
+        req.beforeScreenshots && req.beforeScreenshots.length > 0
+          ? req.beforeScreenshots
+          : ledger.baseline?.screenshots || [];
+      const afterShots = req.afterScreenshots || [];
+
+      const renderThumbList = (shots, label) => {
+        if (!shots.length) {
+          return `<div class="p-4 text-center text-[11px] text-slate-400 dark:text-slate-500 border border-dashed border-slate-300 dark:border-slate-800 rounded-xl">No ${label} screenshots</div>`;
+        }
+        return `<div class="space-y-2">${shots
+          .map(
+            (s) => `
+            <button type="button" onclick="openLightbox('${escHtml(imgUrl(s))}', '${label} · ${escHtml(shortFilename(s))}')" class="w-full group rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 cursor-pointer text-left">
+              <img src="${escHtml(imgUrl(s))}" alt="${label} ${escHtml(shortFilename(s))}" class="w-full h-36 object-cover group-hover:scale-[1.02] transition" />
+              <div class="px-2 py-1 text-[10px] font-mono truncate bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-300">${escHtml(shortFilename(s))}</div>
+            </button>`
+          )
+          .join('')}</div>`;
+      };
+
+      const historyHtml =
+        (req.history || []).length === 0
+          ? '<p class="text-xs text-slate-500">No live verification rounds recorded yet.</p>'
+          : `<ol class="relative border-s border-slate-300 dark:border-slate-700 ms-2 space-y-3.5">${[...req.history]
+              .reverse()
+              .map((h) => {
+                const dotColor = h.status === 'PASS' ? 'bg-emerald-400' : h.status === 'PARTIAL' ? 'bg-amber-400' : 'bg-rose-500';
+                return `
+                  <li class="ms-4">
+                    <span class="absolute -start-1.5 mt-1 w-3 h-3 rounded-full ring-4 ring-white dark:ring-slate-950 ${dotColor}"></span>
+                    <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                      <span class="font-mono text-xs font-bold text-slate-900 dark:text-white">Round ${h.round}</span>
+                      <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full border ${statusBadgeClasses(h.status)}">${escHtml(h.status)}</span>
+                      ${h.actor ? `<span class="px-1.5 py-0.5 text-[10px] rounded bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300">${escHtml(h.actor)}</span>` : ''}
+                      <span class="text-[10px] text-slate-400">${escHtml(formatTime(h.checkedAt))}</span>
+                    </div>
+                    <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">${escHtml(h.evidence)}</p>
+                    ${h.beforeVsAfter ? `<div class="mt-1 text-[11px] font-semibold text-cyan-700 dark:text-cyan-300">Delta: ${escHtml(h.beforeVsAfter)}</div>` : ''}
+                  </li>
+                `;
+              })
+              .join('')}</ol>`;
+
+      const notesHtml =
+        (req.notes || []).length === 0
+          ? '<p class="text-xs text-slate-500">No PM notes yet. Leave feedback here for the agent.</p>'
+          : `<div class="space-y-2">${req.notes
+              .map(
+                (n) => `
+                <div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900/70">
+                  <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${n.author === 'user' ? 'bg-purple-100 text-purple-800 dark:bg-purple-500/20 dark:text-purple-300' : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300'}">${escHtml(n.author === 'user' ? 'User PM' : n.author)}</span>
+                    <span class="text-[10px] text-slate-400">${escHtml(formatTime(n.createdAt))}</span>
+                  </div>
+                  <p class="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-wrap">${escHtml(n.text)}</p>
+                </div>`
+              )
+              .join('')}</div>`;
+
+      const showNeedsFixPanel = APP_STATE.drawerPanelMode === 'needs-fix';
+      const showCheckPanel = APP_STATE.drawerPanelMode === 'record-check';
+
+      document.getElementById('drawer-body').innerHTML = `
+        <!-- Quick Interactive PM Actions -->
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="quickSetStatus('${escHtml(req.id)}', 'IN_PROGRESS')" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-blue-300 bg-blue-100 text-blue-800 hover:bg-blue-200 dark:bg-blue-500/15 dark:border-blue-500/30 dark:text-blue-300 dark:hover:bg-blue-500/25 cursor-pointer">
+              Mark In Progress
+            </button>
+            <button type="button" onclick="quickSetStatus('${escHtml(req.id)}', 'IN_REVIEW')" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-indigo-300 bg-indigo-100 text-indigo-800 hover:bg-indigo-200 dark:bg-indigo-500/15 dark:border-indigo-400/30 dark:text-indigo-300 dark:hover:bg-indigo-500/25 cursor-pointer">
+              Move to Review
+            </button>
+            <button type="button" onclick="toggleDrawerPanel('needs-fix')" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-rose-300 bg-rose-100 text-rose-800 hover:bg-rose-200 dark:bg-rose-500/15 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/25 cursor-pointer">
+              Flag Needs Fix
+            </button>
+            <button type="button" onclick="toggleDrawerPanel('record-check')" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-500/15 dark:border-emerald-500/30 dark:text-emerald-300 dark:hover:bg-emerald-500/25 cursor-pointer">
+              Record Live Check
+            </button>
+          </div>
+
+          <!-- Flag Needs Fix Panel -->
+          <form onsubmit="submitNeedsFix(event, '${escHtml(req.id)}')" class="${showNeedsFixPanel ? '' : 'hidden'} p-3.5 rounded-xl border border-rose-400/50 bg-rose-50 dark:bg-rose-950/30 dark:border-rose-500/40 space-y-2.5 text-xs">
+            <div class="font-bold text-rose-800 dark:text-rose-200">Flag as Needs Fix (Creates FAIL/PARTIAL Round)</div>
+            <div id="needs-fix-err" class="hidden text-rose-700 dark:text-rose-300 font-semibold"></div>
+            <textarea id="needs-fix-reason" rows="2" required placeholder="Describe what failed or still looks wrong in the live app (>= 12 chars)…" class="w-full rounded-lg border border-rose-300 bg-white px-2.5 py-1.5 text-slate-900 dark:bg-slate-900 dark:border-rose-500/40 dark:text-white"></textarea>
+            <div class="flex items-center justify-between gap-2">
+              <label class="inline-flex items-center gap-1.5 text-rose-800 dark:text-rose-200 cursor-pointer">
+                <input id="needs-fix-partial" type="checkbox" class="rounded border-rose-400 text-rose-500 focus:ring-rose-500" />
+                <span>Mark as PARTIAL instead of FAIL</span>
+              </label>
+              <button type="submit" class="px-3 py-1.5 font-semibold text-white bg-rose-600 hover:bg-rose-500 rounded-lg cursor-pointer">Save Flag</button>
+            </div>
+          </form>
+
+          <!-- Record Live Check Panel -->
+          <form onsubmit="submitLiveCheck(event, '${escHtml(req.id)}')" class="${showCheckPanel ? '' : 'hidden'} p-3.5 rounded-xl border border-emerald-400/50 bg-emerald-50 dark:bg-emerald-950/25 dark:border-emerald-500/40 space-y-2.5 text-xs">
+            <div class="font-bold text-emerald-900 dark:text-emerald-200">Record Live Runtime Verification Check</div>
+            <p class="text-[11px] text-emerald-800/80 dark:text-emerald-300/80">Gate G4 enforces concrete live runtime observations — static code-only excuses are rejected automatically.</p>
+            <div id="live-check-err" class="hidden p-2 rounded-lg bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200 border border-rose-400/40 font-medium"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select id="live-check-status" class="rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-slate-900 dark:bg-slate-900 dark:border-emerald-500/40 dark:text-white">
+                <option value="PASS">PASS (Verified Live)</option>
+                <option value="PARTIAL">PARTIAL (Needs Polish)</option>
+                <option value="FAIL">FAIL (Did Not Meet Criteria)</option>
+              </select>
+              <input id="live-check-delta" type="text" placeholder="Optional Delta (e.g. 74pt -> 32pt)" class="rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-slate-900 dark:bg-slate-900 dark:border-emerald-500/40 dark:text-white" />
+            </div>
+            <textarea id="live-check-evidence" rows="2" required placeholder="Concrete observed live behavior/measurements (>= 12 chars)…" class="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-slate-900 dark:bg-slate-900 dark:border-emerald-500/40 dark:text-white"></textarea>
+            <div class="flex justify-end">
+              <button type="submit" class="px-3.5 py-1.5 font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg cursor-pointer">Record Check</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Requirement Benchmark Specification -->
+        <div class="space-y-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-slate-100/80 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300 mb-1">Verbatim User Request</div>
+            <blockquote class="text-sm text-slate-900 dark:text-white font-medium border-s-2 border-indigo-500 ps-3">“${escHtml(req.quote)}”</blockquote>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3 rounded-xl bg-slate-100/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300 mb-1">Objective Pass Criteria</div>
+              <p class="text-slate-700 dark:text-slate-300 leading-relaxed">${escHtml(req.criteria)}</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-100/60 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 mb-1">Runtime Verification Method</div>
+              <p class="text-slate-700 dark:text-slate-300 leading-relaxed">${escHtml(req.verify)}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Before vs After Visual Diff -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Before vs. After Visual Diff</h3>
+            ${req.latestBeforeVsAfter ? `<span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-cyan-100 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300 border border-cyan-300/60 dark:border-cyan-400/30">${escHtml(req.latestBeforeVsAfter)}</span>` : ''}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">BEFORE (${beforeShots.length})</div>
+              ${renderThumbList(beforeShots, 'BEFORE')}
+            </div>
+            <div>
+              <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1.5">AFTER (${afterShots.length})</div>
+              ${renderThumbList(afterShots, 'AFTER')}
+            </div>
+          </div>
+        </div>
+
+        <!-- Verification History Timeline -->
+        <div class="space-y-2.5">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Verification History (${(req.history || []).length} Round${(req.history || []).length === 1 ? '' : 's'})</h3>
+          ${historyHtml}
+        </div>
+
+        <!-- PM Notes & User Feedback Thread -->
+        <div class="space-y-2.5 pb-4">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">PM Notes &amp; Feedback (${(req.notes || []).length})</h3>
+          ${notesHtml}
+          <form onsubmit="submitPmNote(event, '${escHtml(req.id)}')" class="flex flex-col sm:flex-row gap-2 pt-1">
+            <input id="drawer-note-input" type="text" required placeholder="Add a PM note or instruction for the agent…" class="flex-1 text-xs rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-slate-900 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-slate-900 dark:border-slate-700 dark:text-white" />
+            <button type="submit" class="px-3.5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg cursor-pointer shrink-0">
+              Add PM Note
+            </button>
+          </form>
+        </div>
+      `;
+    }
+
+    function toggleDrawerPanel(mode) {
+      APP_STATE.drawerPanelMode = APP_STATE.drawerPanelMode === mode ? null : mode;
+      if (APP_STATE.selectedReqId) renderTaskDrawer(APP_STATE.selectedReqId);
+    }
+
+    // Drag & Drop handlers
+    function handleDragStart(ev, reqId) {
+      APP_STATE.dragReqId = reqId;
+      ev.dataTransfer.setData('text/plain', reqId);
+      ev.dataTransfer.effectAllowed = 'move';
+    }
+    function handleDragOver(ev) {
+      ev.preventDefault();
+      ev.currentTarget.classList.add('kanban-drop-active');
+    }
+    function handleDragLeave(ev) {
+      ev.currentTarget.classList.remove('kanban-drop-active');
+    }
+    async function handleDrop(ev, targetStatus) {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove('kanban-drop-active');
+      const reqId = APP_STATE.dragReqId || ev.dataTransfer.getData('text/plain');
+      APP_STATE.dragReqId = null;
+      if (!reqId) return;
+      if (targetStatus === 'PASS') {
+        openTaskDrawer(reqId, 'record-check');
+        showToast('Gate G4 requires concrete live runtime evidence to mark PASS.', 'warn');
+        return;
+      }
+      if (targetStatus === 'FAIL') {
+        openTaskDrawer(reqId, 'needs-fix');
+        showToast('Enter why this task needs a fix to log a FAIL round.', 'info');
+        return;
+      }
+      await quickSetStatus(reqId, targetStatus);
+    }
+
+    // API Mutations
+    async function apiRequest(url, method, body) {
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      if (json.state) {
+        APP_STATE.data = json.state;
+        renderAll();
+      }
+      return json;
+    }
+
+    async function quickSetStatus(reqId, status) {
+      try {
+        await apiRequest(`/api/requirements/${encodeURIComponent(reqId)}`, 'PATCH', { status });
+        showToast(`${reqId} moved to ${statusLabel(status)}`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function updateDrawerMeta() {
+      const reqId = APP_STATE.selectedReqId;
+      if (!reqId) return;
+      const priority = document.getElementById('drawer-priority-select').value;
+      const category = document.getElementById('drawer-category-input').value.trim() || 'General';
+      try {
+        await apiRequest(`/api/requirements/${encodeURIComponent(reqId)}`, 'PATCH', { priority, category });
+        showToast(`${reqId} updated (${priority}, ${category})`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function submitNeedsFix(ev, reqId) {
+      ev.preventDefault();
+      const reason = document.getElementById('needs-fix-reason').value.trim();
+      const partial = document.getElementById('needs-fix-partial').checked;
+      const errEl = document.getElementById('needs-fix-err');
+      errEl.classList.add('hidden');
+      try {
+        await apiRequest(`/api/requirements/${encodeURIComponent(reqId)}`, 'PATCH', {
+          flagNeedsFix: true,
+          reason,
+          partial,
+        });
+        APP_STATE.drawerPanelMode = null;
+        renderTaskDrawer(reqId);
+        showToast(`${reqId} flagged as ${partial ? 'PARTIAL' : 'Needs Fix'}`, 'warn');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    async function submitLiveCheck(ev, reqId) {
+      ev.preventDefault();
+      const status = document.getElementById('live-check-status').value;
+      const evidence = document.getElementById('live-check-evidence').value.trim();
+      const beforeVsAfter = document.getElementById('live-check-delta').value.trim();
+      const errEl = document.getElementById('live-check-err');
+      errEl.classList.add('hidden');
+      try {
+        await apiRequest(`/api/requirements/${encodeURIComponent(reqId)}/check`, 'POST', {
+          status,
+          evidence,
+          beforeVsAfter,
+          actor: 'user',
+        });
+        APP_STATE.drawerPanelMode = null;
+        renderTaskDrawer(reqId);
+        showToast(`${reqId} check recorded: ${status}`, status === 'PASS' ? 'success' : 'warn');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    async function submitPmNote(ev, reqId) {
+      ev.preventDefault();
+      const input = document.getElementById('drawer-note-input');
+      const note = input.value.trim();
+      if (!note) return;
+      try {
+        await apiRequest(`/api/requirements/${encodeURIComponent(reqId)}/notes`, 'POST', {
+          note,
+          author: 'user',
+        });
+        showToast(`PM note added to ${reqId}`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function submitQuickSteerNote(ev) {
+      ev.preventDefault();
+      const reqId = document.getElementById('steer-req-select').value;
+      const input = document.getElementById('steer-input');
+      const note = input.value.trim();
+      if (!reqId || !note) return;
+      try {
+        await apiRequest(`/api/requirements/${encodeURIComponent(reqId)}/notes`, 'POST', {
+          note,
+          author: 'user',
+        });
+        input.value = '';
+        const fb = document.getElementById('steer-feedback');
+        fb.textContent = `✓ Saved PM note on ${reqId} to adherence-contract.json`;
+        fb.hidden = false;
+        setTimeout(() => { fb.hidden = true; }, 4000);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function approveAlignmentFromBanner() {
+      const feedback = document.getElementById('alignment-feedback-input').value.trim() || 'Approved from PM Dashboard';
+      try {
+        await apiRequest('/api/alignment', 'POST', { status: 'approved', userFeedback: feedback });
+        showToast('Phase 3 Alignment Gate approved!', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // Add Task Modal
+    function openAddTaskModal() {
+      document.getElementById('add-task-error').classList.add('hidden');
+      document.getElementById('add-task-form').reset();
+      document.getElementById('add-task-modal').hidden = false;
+      document.getElementById('new-task-title').focus();
+    }
+    function closeAddTaskModal() {
+      document.getElementById('add-task-modal').hidden = true;
+    }
+    async function submitNewTask(ev) {
+      ev.preventDefault();
+      const errEl = document.getElementById('add-task-error');
+      errEl.classList.add('hidden');
+      const payload = {
+        title: document.getElementById('new-task-title').value.trim(),
+        priority: document.getElementById('new-task-priority').value,
+        category: document.getElementById('new-task-category').value.trim() || 'General',
+        quote: document.getElementById('new-task-quote').value.trim(),
+        criteria: document.getElementById('new-task-criteria').value.trim(),
+        verify: document.getElementById('new-task-verify').value.trim(),
+      };
+      try {
+        const res = await apiRequest('/api/requirements', 'POST', payload);
+        closeAddTaskModal();
+        showToast(`Added ${res.requirement.id}: ${res.requirement.title}`, 'success');
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    // Lightbox Modal
+    function openLightbox(src, caption) {
+      document.getElementById('lightbox-img').src = src;
+      document.getElementById('lightbox-caption').textContent = caption;
+      document.getElementById('lightbox-modal').hidden = false;
+    }
+    function closeLightbox() {
+      document.getElementById('lightbox-modal').hidden = true;
+      document.getElementById('lightbox-img').src = '';
+    }
+
+    // Export Markdown
+    async function exportMarkdownReport() {
+      const md = APP_STATE.data?.markdown || '';
+      if (!md) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(md);
+          showToast('Markdown PM Sign-Off Report copied to clipboard!', 'success');
+          return;
+        }
+      } catch {}
+      window.location.href = '/api/report.md';
+    }
+
+    // SSE Live Connection
+    function setSseStatus(connected) {
+      const badge = document.getElementById('sse-indicator');
+      const dot = document.getElementById('sse-dot');
+      const label = document.getElementById('sse-label');
+      if (connected) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300/70 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse';
+        label.textContent = 'Live · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-full bg-amber-100 text-amber-800 border border-amber-300/70 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        label.textContent = 'Reconnecting…';
+      }
+    }
+
+    function connectSse() {
+      if (APP_STATE.sse) {
+        try { APP_STATE.sse.close(); } catch {}
+      }
+      const es = new EventSource('/api/events');
+      APP_STATE.sse = es;
+      es.onopen = () => setSseStatus(true);
+      es.addEventListener('state', (ev) => {
+        try {
+          const payload = JSON.parse(ev.data);
+          const hadData = Boolean(APP_STATE.data);
+          APP_STATE.data = payload;
+          setSseStatus(true);
+          renderAll();
+          if (hadData && (payload.reason === 'fs-watch' || payload.reason === 'poll')) {
+            const latest = (payload.ledger.activityLog || []).slice(-1)[0];
+            if (latest) showToast(`Live update: ${latest.summary}`, 'info');
+          }
+        } catch (err) {
+          console.error('Failed parsing SSE state:', err);
+        }
+      });
+      es.onerror = () => setSseStatus(false);
+    }
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        if (!document.getElementById('lightbox-modal').hidden) closeLightbox();
+        else if (!document.getElementById('add-task-modal').hidden) closeAddTaskModal();
+        else if (APP_STATE.selectedReqId) closeTaskDrawer();
+      }
+    });
+
+    // Offline CSS Fallback Probe
+    function checkCdnLoaded() {
+      const probe = document.getElementById('tw-probe');
+      if (!probe) return;
+      const hiddenApplied = window.getComputedStyle(probe).display === 'none';
+      if (!hiddenApplied) {
+        document.documentElement.classList.add('offline-mode');
+        const pill = document.getElementById('offline-pill');
+        if (pill) pill.hidden = false;
+      }
+    }
+
+    async function bootstrap() {
+      try {
+        const res = await fetch('/api/state');
+        if (res.ok) {
+          APP_STATE.data = await res.json();
+          renderAll();
+        }
+      } catch (err) {
+        console.error('Initial /api/state fetch failed:', err);
+      }
+      connectSse();
+      setTimeout(checkCdnLoaded, 1200);
+    }
+
+    window.addEventListener('load', () => setTimeout(checkCdnLoaded, 400));
+    bootstrap();
+  </script>
+</body>
+</html>

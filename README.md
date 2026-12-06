@@ -1,9 +1,10 @@
 # task-adherence
 
-> **Turn any AI coding agent into a rigorous Project Manager that verifies 100% of your prompt on the live running app or website — before it is allowed to say "Done."**
+> **Turn any AI coding agent into a rigorous Project Manager — with a live Flowbite Tailwind Project Manager dashboard inside Antigravity's internal browser — that verifies 100% of your prompt on the live running app or website before it is allowed to say "Done."**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-zero%20(Node%2018%2B)-brightgreen.svg)](scripts/adherence-ledger.mjs)
+[![UI: Flowbite + Tailwind](https://img.shields.io/badge/dashboard-Flowbite%20%2B%20Tailwind-1c64f2.svg)](assets/dashboard.html)
 [![Platforms](https://img.shields.io/badge/works%20with-Antigravity%20%7C%20Claude%20Code%20%7C%20Codex%20%7C%20Cursor-informational.svg)](#installation)
 
 Modern frontier coding models are brilliant at writing code — yet one of their most frustrating failure modes is **task adherence**:
@@ -12,7 +13,21 @@ Modern frontier coding models are brilliant at writing code — yet one of their
 - The agent declares **"Done!"** after reading its own diff or seeing a green build — without ever launching the real app or looking at a live screenshot.
 - Fixing one spacing or windowing issue silently collapses a sidebar on maximize, breaks keyboard shortcuts, or alters neighboring UI you never asked it to touch.
 
-**`task-adherence`** is a drop-in agent skill + zero-dependency mechanical benchmark gate (`scripts/adherence-ledger.mjs`) that eliminates these failure modes without changing *how* the model writes code. Instead, it wraps normal implementation in **pre-change baseline capture**, an **atomic scored benchmark contract**, an **upfront alignment gate**, and a **mandatory Project-Manager live runtime verification loop**.
+**`task-adherence`** is a drop-in agent skill + zero-dependency mechanical benchmark gate (`scripts/adherence-ledger.mjs`) + **live Flowbite Tailwind Project Manager dashboard** (`scripts/dashboard-server.mjs` + `assets/dashboard.html`) that opens directly in **Antigravity's internal browser**. It wraps normal implementation in **pre-change baseline capture**, an **atomic scored benchmark contract**, an **upfront alignment gate**, and a **mandatory Project-Manager live runtime verification loop**.
+
+---
+
+## Visual Project Manager Dashboard (Flowbite + Tailwind)
+
+Whenever `/task-adherence` runs, it automatically spins up a loopback-only (`127.0.0.1`) live server and opens a **Flowbite Tailwind Project Manager** right inside **Antigravity's built-in internal browser**:
+
+- **Dark-First Midnight Slate Glassmorphism UI + 3 Integrated Tabs:** Matches Antigravity's visual suite (`#070b14` canvas, `.glass-card` blurred panels, indigo→blue→cyan gradients, glowing status pills, Light/Dark toggle, and sticky bottom progress/action dock) across **1. Tasks & Kanban Board**, **2. Live Verification & Gates** (with SVG runtime verification trajectory chart and `G1–G6` breakdown), and **3. Verified Items & Sign-Off** (emerald-bordered proof cards, Phase 1 baseline, and live activity feed).
+- **Hybrid Kanban Board + Table Toggle:** Track every `REQ-XX` task item across `Backlog / Pending`, `In Progress / Review`, `Needs Fix`, and `Verified (Pass)` — or switch in one click to a compact Flowbite Data Table ideal for narrow Antigravity side panes.
+- **Real-Time SSE Sync:** Every CLI transition (`add-req`, `update-req`, `record-check`, `record-regression`, `set-alignment`) streams live to the browser over Server-Sent Events (`/api/events`) without manual reloads.
+- **Slide-Over Task Detail Drawer + Visual Diffs:** Click any card or table row to inspect verbatim user intent, pass criteria, round-by-round verification timeline, and **side-by-side BEFORE vs. AFTER screenshots** with a click-to-zoom lightbox (served through a strict ledger-path allowlist).
+- **Interactive PM Controls (Write-Back to Contract):** Add new tasks, update priorities/categories, leave PM feedback notes, click **Flag Needs Fix**, approve the Phase 3 Alignment Gate, or record a live verification check directly in the UI — written atomically back to `adherence-contract.json` so the agent sees your feedback immediately.
+- **Hard Anti-Cheat Guardrails in UI & CLI:** Dragging a task to `Verified (Pass)` will not bypass Gate `G4` — it prompts for concrete live runtime evidence and rejects static excuses (`"read code"`, `"build passed"`, `"updated CSS"`).
+- **Zero-Dependency CDN + Offline Fallback:** Built with official Flowbite v5 + Tailwind v4 CDN (keeping the repo tiny and zero-npm-dependency) with an automatic offline fallback stylesheet if network access is unavailable.
 
 ---
 
@@ -28,8 +43,8 @@ Use `task-adherence` whenever **"almost done" is not done**:
    - Refactoring navigation, windowing, full-screen/maximize behavior, layout containers, or input focus where fixing one thing can easily cause collateral UI drift or break adjacent shortcuts/workflows.
 4. **Ambiguous or Design-Sensitive Tasks**
    - Tasks where the user hasn't specified every visual detail or where fulfilling the ask impacts an existing feature — forcing the agent to ask crisp questions, show 2–3 UI options, and disclose feature impact **before** writing code.
-5. **Cross-Platform Parity & Multi-Agent Handoffs**
-   - Auditing that a Windows port, mobile view, or subagent PR genuinely satisfies every requirement in a spec and passes a reproducible, machine-checked sign-off table.
+5. **Visual Project Oversight & Multi-Agent Handoffs**
+   - Watching every requirement advance across a real Flowbite Kanban board inside Antigravity's internal browser, reviewing Before/After screenshot diffs inline, flagging misses with one click, and exporting a machine-checked Markdown sign-off table.
 
 ---
 
@@ -48,9 +63,9 @@ Use `task-adherence` whenever **"almost done" is not done**:
   └───────────────────────────────┬─────────────────────────────────────┘
                                   ▼
   ┌─────────────────────────────────────────────────────────────────────┐
-  │ Phase 2 · Atomic Benchmark Contract (REQ-01 .. REQ-N)               │
-  │ Break EVERY clause into its own REQ with verbatim user intent,      │
-  │ measurable pass criteria, and exact live verification method        │
+  │ Phase 2 · Atomic Benchmark Contract + Live Flowbite PM Dashboard    │
+  │ Break EVERY clause into REQ-01..REQ-N (title, priority, criteria)   │
+  │ → Launch local SSE server → Open in Antigravity's internal browser  │
   └───────────────────────────────┬─────────────────────────────────────┘
                                   ▼
   ┌─────────────────────────────────────────────────────────────────────┐
@@ -58,18 +73,18 @@ Use `task-adherence` whenever **"almost done" is not done**:
   │ • Underspecified? → Ask crisp clarifying questions                  │
   │ • Unspecified UI redesign needed? → Present 2–3 concrete UI options │
   │ • Affects existing features? → Disclose impact & get user feedback  │
-  │ (Auto-clears immediately when prompt is unambiguous & zero-impact)  │
+  │ (Approve in chat OR directly in the Flowbite dashboard banner!)     │
   └───────────────────────────────┬─────────────────────────────────────┘
                                   ▼
   ┌─────────────────────────────────────────────────────────────────────┐
-  │ Phase 4 · Normal Implementation                                     │
-  │ Build/fix normally — zero interference with how the model codes     │
+  │ Phase 4 · Normal Implementation + Live Board Transitions            │
+  │ Build/fix normally while moving REQ cards IN_PROGRESS -> IN_REVIEW  │
   └───────────────────────────────┬─────────────────────────────────────┘
                                   ▼
   ┌─────────────────────────────────────────────────────────────────────┐
   │ Phase 5 · Project-Manager Live Runtime Verification Loop            │
   │ Run FRESH build → audit REQ-01..REQ-N one by one interactively →    │
-  │ compare BEFORE vs AFTER screenshots side-by-side                    │
+  │ compare BEFORE vs AFTER screenshots side-by-side + check PM notes   │
   │                                                                     │
   │   Any FAIL or PARTIAL? ──YES──► Fix → Rebuild → Re-Capture → Loop!  │
   └───────────────────────────────┬─────────────────────────────────────┘
@@ -89,25 +104,12 @@ Reading instructions alone isn't always enough to stop a model from rationalizin
 
 | Gate | What It Mechanically Enforces |
 |---|---|
-| **`G1` · Baseline Documented** | Pre-change UI state and working functionality must be recorded (and any baseline screenshot paths verified to exist on disk). |
+| **`G1` · Baseline Documented** | Pre-change UI state and working functionality must be recorded (and any baseline screenshot paths verified to exist and be non-empty on disk). |
 | **`G2` · Alignment Resolved** | Pre-implementation alignment gate must be explicitly `clear` or `approved` (never left `unset` or `pending-user`). |
 | **`G3` · Requirements Defined** | Every user ask must be registered as an atomic `REQ-XX` item with verbatim quote, objective pass criteria, and runtime check. |
-| **`G4` · 100% Runtime PASS** | Every `REQ-XX` must be `PASS` with concrete live runtime evidence — **static excuses like `"read code"`, `"build succeeded"`, or `"looks good"` are automatically rejected**, and any recorded AFTER screenshot paths are checked on disk! |
+| **`G4` · 100% Runtime PASS** | Every `REQ-XX` must be `PASS` with concrete live runtime evidence — **static excuses like `"read code"`, `"build succeeded"`, `"updated CSS"`, or `"unit tests passed"` are automatically rejected**, `update-req` cannot bypass `PASS`, and all AFTER screenshots are verified non-empty on disk! |
 | **`G5` · Zero Unintended UI Drift** | At least one `ui-drift` comparison against baseline must be recorded and `PASS` (zero `FAIL` items). |
 | **`G6` · Zero Feature Regressions** | At least one existing-`feature` runtime check must be recorded and `PASS` (zero `FAIL` items). |
-
-It also tracks multi-round verification history (`Round 1 FAIL → Round 2 PASS`) and generates a clean Markdown **Project-Manager Benchmark Sign-Off Report** (`--markdown adherence-report.md`).
-
----
-
-## Benefits
-
-- **Eliminates "Looks Identical to Before" Rounds:** Capturing real BEFORE screenshots and comparing them side-by-side against fresh AFTER screenshots immediately exposes no-op CSS rules, overridden layout constraints, stale app bundles, and wrong entrypoints before you ever see the reply.
-- **100% Prompt Completion (Even the Small Details):** Atomic `REQ-01..REQ-N` decomposition + item-by-item PM verification guarantees tiny edge cases and secondary clauses don't silently vanish.
-- **No Unwanted Redesigns or Surprises:** The upfront Alignment Gate catches ambiguity, presents concrete UI options when design choices arise, and gives you veto power whenever an existing feature would be affected.
-- **Protects What Already Works:** Documenting existing UI and features *before* touching code turns regression testing from an afterthought into a required exit gate (`G5` & `G6`).
-- **Doesn't Slow Down Coding Quality:** Phase 4 explicitly leaves the model's coding, architecture, and debugging workflow untouched — it only adds structure at the **start** (baseline + contract + alignment) and the **end** (live PM benchmark verification).
-- **Zero Dependencies & Cross-Platform:** Pure Markdown + a single standard Node.js (`>= 18`) script. Works identically on macOS, Windows, and Linux across web apps, desktop apps, mobile apps, and CLIs.
 
 ---
 
@@ -127,7 +129,6 @@ git clone https://github.com/wildwoodai/task-adherence.git "$env:USERPROFILE\.ge
 
 ### Project-Local (Team-Shared via Git)
 
-Clone or copy into your repository's `.agents/skills/task-adherence` folder:
 ```bash
 git clone https://github.com/wildwoodai/task-adherence.git .agents/skills/task-adherence
 ```
@@ -138,24 +139,24 @@ Clone directly into your agent's skills directory (for example `~/.claude/skills
 
 ### Verify Installation (Self-Test)
 
-Run the built-in self-test to confirm all 6 benchmark gates and anti-fake-evidence guardrails work on your machine:
+Run the built-in self-test to confirm all 6 benchmark gates, anti-fake-evidence guardrails, schema v1/v2 compatibility, interactive dashboard API, and image security allowlists pass on your machine:
 ```bash
 node ~/.gemini/config/skills/task-adherence/scripts/adherence-ledger.mjs --self-test
 ```
 Expected output:
 ```text
-SELF-TEST PASS: all 6 adherence gates, anti-fake-evidence guardrails, and loop history verified.
+SELF-TEST PASS: all 6 adherence gates, anti-fake-evidence guardrails, schema v1/v2, interactive PM API, and security allowlists verified.
 ```
 
 ---
 
 ## Usage
 
-Once installed, Antigravity automatically discovers `task-adherence` and activates it for UI/UX changes, multi-part feature requests, and bug-fix lists. You can also invoke it explicitly in any prompt:
+Once installed, Antigravity automatically discovers `task-adherence` and activates it for UI/UX changes, multi-part feature requests, and bug-fix lists. You can also invoke it explicitly in any prompt with `/task-adherence`:
 
-> *"Use the `task-adherence` skill for this request: fix the top toolbar spacing so the box tightly hugs the buttons, remove black bars on non-16:9 clips, and keep the sidebars visible when maximizing."*
+> *"`/task-adherence` fix the top toolbar spacing so the box tightly hugs the buttons, remove black bars on non-16:9 clips, and keep the sidebars visible when maximizing."*
 
-### Direct Ledger CLI Quick Reference
+### Direct Ledger & Dashboard CLI Quick Reference
 
 ```bash
 LEDGER=~/.gemini/config/skills/task-adherence/scripts/adherence-ledger.mjs
@@ -170,23 +171,32 @@ node "$LEDGER" baseline --file /tmp/adherence.json \
   --screenshots /tmp/before_toolbar.png,/tmp/before_aspect.png \
   --protected "Left sidebar, bottom dock, keyboard shortcuts"
 
-# 3. Register atomic requirements
+# 3. Register atomic requirements with PM metadata
 node "$LEDGER" add-req --file /tmp/adherence.json \
+  --title "Tighten top toolbar button box" \
+  --priority high --category Layout \
   --quote "Top toolbar box should tightly hug the buttons" \
   --criteria "Recessed box <= 34pt around 24pt buttons with zero empty right void" \
-  --verify "Capture fresh live screenshot and measure box height in logical pt"
+  --verify "Capture fresh live screenshot and measure box height in logical pt" \
+  --before-screenshots /tmp/before_toolbar.png
 
-# 4. Record alignment decision (clear | pending-user | approved)
+# 4. Launch the live Flowbite Tailwind Project Manager dashboard (127.0.0.1 auto-port)
+node "$LEDGER" dashboard --file /tmp/adherence.json
+
+# 5. Record alignment decision (or approve right in the Flowbite UI!)
 node "$LEDGER" set-alignment --file /tmp/adherence.json --status clear
 
-# 5. Record live runtime checks (loops automatically track Round 1, Round 2, ...)
+# 6. Move task cards live during implementation
+node "$LEDGER" update-req --file /tmp/adherence.json --id REQ-01 --status IN_PROGRESS
+
+# 7. Record live runtime checks (loops automatically track Round 1, Round 2, ...)
 node "$LEDGER" record-check --file /tmp/adherence.json \
   --id REQ-01 --status PASS \
   --evidence "Rebuilt and launched app; captured /tmp/after_r1_toolbar.png; measured 32pt channel hugging 24pt buttons." \
   --before-vs-after "74pt inflated box -> 32pt tight channel" \
   --after-screenshots /tmp/after_r1_toolbar.png
 
-# 6. Record UI drift & existing feature regression audits
+# 8. Record UI drift & existing feature regression audits
 node "$LEDGER" record-regression --file /tmp/adherence.json \
   --kind ui-drift --area "Left sidebar & bottom dock" --status PASS \
   --evidence "Compared before and after screenshots side-by-side; zero unintended layout shifts."
@@ -194,7 +204,8 @@ node "$LEDGER" record-regression --file /tmp/adherence.json \
   --kind feature --area "Spacebar play/pause & tab switching" --status PASS \
   --evidence "Tested live Spacebar toggle and switched all tabs while windowed and maximized."
 
-# 7. Run hard benchmark gate (exits 0 ONLY when 100% PASS)
+# 9. Inspect status (including any user PM notes from the browser dashboard) & run hard gate
+node "$LEDGER" status --file /tmp/adherence.json
 node "$LEDGER" gate --file /tmp/adherence.json --markdown /tmp/adherence-report.md
 ```
 
@@ -204,14 +215,17 @@ node "$LEDGER" gate --file /tmp/adherence.json --markdown /tmp/adherence-report.
 
 ```text
 task-adherence/
-├── SKILL.md                                # Main agent skill runbook (6-phase PM workflow)
-├── README.md                               # Overview, use cases, architecture, benefits & install guide
+├── SKILL.md                                # Main agent skill runbook (6-phase PM workflow + internal browser dashboard)
+├── README.md                               # Overview, Flowbite PM dashboard guide, architecture & CLI reference
 ├── LICENSE                                 # MIT License
+├── assets/
+│   └── dashboard.html                      # Flowbite v5 + Tailwind v4 Project Manager UI (Kanban, Table, Drawer, Light/Dark, Offline Fallback)
 ├── scripts/
-│   └── adherence-ledger.mjs                # Zero-dependency Node.js benchmark ledger & 6-gate CLI
+│   ├── adherence-ledger.mjs                # Zero-dependency Node.js benchmark ledger, 6-gate CLI & self-test
+│   └── dashboard-server.mjs                # Zero-dependency loopback HTTP + SSE server, interactive write-back API & allowlisted image proxy
 └── references/
-    ├── PM-VERIFICATION-PLAYBOOK.md         # Platform-specific live capture recipes & 8 LLM adherence traps
-    └── CONTRACT-TEMPLATE.md                # Templates for alignment briefs, REQ decomposition & PM sign-off
+    ├── PM-VERIFICATION-PLAYBOOK.md         # Platform-specific live capture recipes, dashboard loop & 9 LLM adherence traps
+    └── CONTRACT-TEMPLATE.md                # Templates for dashboard launch, alignment briefs, REQ decomposition & PM sign-off
 ```
 
 ---

@@ -4,18 +4,19 @@ When switching from Developer mode to **Project Manager Verification Mode** (Pha
 
 ---
 
-## 1. The 8 Classic LLM Adherence Traps (Check Every Single One!)
+## 1. The 9 Classic LLM Adherence Traps (Check Every Single One!)
 
 | Trap | What Goes Wrong | Mandatory Countermeasure |
 |---|---|---|
-| **1. "Looks Very Similar" No-Op** | Code was edited, compiled, and looked right on paper — yet the running UI looks almost identical to before (e.g., overridden CSS specificity, parent container inflating height, intrinsic image height overriding `Height`, or wrong template/view edited). | Always compare the **Phase 1 BEFORE screenshot** and **Phase 5 AFTER screenshot** side-by-side via `read_file`. Measure actual rendered pixel dimensions/margins when spacing, sizing, borders, or bars are part of the ask! |
+| **1. "Looks Very Similar" No-Op** | Code was edited, compiled, and looked right on paper — yet the running UI looks almost identical to before (e.g., overridden CSS specificity, parent container inflating height, intrinsic image height overriding `Height`, or wrong template/view edited). | Always compare the **Phase 1 BEFORE screenshot** and **Phase 5 AFTER screenshot** side-by-side via `read_file` (and inspect them in the Flowbite task drawer). Measure actual rendered pixel dimensions/margins when spacing, sizing, borders, or bars are part of the ask! |
 | **2. Wrong Entrypoint / Stale Binary** | Edited one app binary/bundle (e.g., Studio) while the user launches another (e.g., Launcher or installed `/Applications/App.app`), or inspected a cached browser tab / stale dev server. | Always confirm the PID, binary timestamp/path, or dev-server rebuild timestamp BEFORE capturing AFTER evidence. If an app installs to `/Applications` or a bundle dir, test the actual deployed artifact too! |
 | **3. Testing Only One State** | Verified the fix in a windowed 16:9 idle state, missing that it breaks on **video open**, **during playback**, **when paused**, **when maximized/fullscreen**, **on non-16:9 content**, or **at mobile/narrow width / 150% DPI**. | Test EVERY state mentioned or implied by the prompt: open, active/playing, paused, resized, maximized/fullscreen, secondary tabs, dark/light, desktop + narrow/mobile. |
-| **4. Reading Code Instead of Running the App** | Declaring "PASS — verified `Height="32"` in XAML/CSS" without visually checking the live rendered frame. | **Forbidden.** Every visual/UI/interactive requirement MUST have live runtime evidence (screenshot + pixel/DOM check or real interactive test). |
+| **4. Reading Code Instead of Running the App** | Declaring "PASS — verified `Height="32"` in XAML/CSS" or "updated component / unit test passed" without visually checking the live rendered frame. | **Forbidden.** Every visual/UI/interactive requirement MUST have live runtime evidence (screenshot + pixel/DOM check or real interactive test). `adherence-ledger.mjs` rejects static excuses and 0-byte screenshots automatically. |
 | **5. Quietly Dropping "Small" Clauses** | Fixing the 2 big items in a 5-part user message and silently forgetting clause #4 ("also make sure buttons sit flush right"). | Decompose EVERY clause into its own `REQ-XX` in Phase 2 and audit them one by one in `adherence-ledger.mjs`. |
 | **6. Softening the Requirement** | Seeing a partial fix (e.g., smaller black bars instead of ZERO black bars, or box slightly shorter instead of tightly hugging buttons) and calling it "much improved — PASS". | Compare strictly against the user's **verbatim words** in `REQ-XX`. Partial = `FAIL` → fix and loop! |
 | **7. Collateral UI Drift** | Fixing one panel accidentally collapses a sidebar on maximize, shifts a header, breaks responsive wrapping, or changes colors/borders elsewhere. | Compare AFTER screenshots of adjacent & unchanged areas against Phase 1 BEFORE screenshots and log a `ui-drift` audit. |
 | **8. Silent Feature Regression** | Fixing layout breaks keyboard shortcuts (Spacebar/Arrows), focus handling, drag-and-drop, clicks, tabs, modals, or saved settings. | Re-run every existing feature inventoried in Phase 1 Baseline and log a `feature` regression audit. |
+| **9. Unread User PM Dashboard Feedback** | The user added a new task, left a PM note, or clicked **Flag Needs Fix** inside the live Flowbite browser dashboard while you were coding, and you never checked before sign-off. | Always run `adherence-ledger.mjs status` before Phase 6 `gate` so user-added tasks, notes, and `Needs Fix` flags are surfaced and resolved live. |
 
 ---
 
@@ -24,7 +25,7 @@ When switching from Developer mode to **Project Manager Verification Mode** (Pha
 ### A. Web Apps & Websites
 1. Launch or connect to the **real running dev/preview server** (confirm fresh build/HMR or hard-reload with cache disabled).
 2. Use the browser subagent, Playwright, or Chrome DevTools MCP to:
-   - Capture full-page and target-element screenshots at **desktop** (e.g., `1440×900`) AND **narrow/mobile** (e.g., `390×844`) viewports.
+   - Capture full-page and target-element screenshots at **desktop** (e.g., `1440×900`) AND **narrow/mobile or side-pane** (e.g., `520×900` / `390×844`) viewports.
    - Read actual computed layout geometry (`getBoundingClientRect()`, `getComputedStyle()`, `scrollWidth <= clientWidth` overflow check) for spacing, alignment, height, or flush-edge requirements.
    - Exercise real clicks, hovers, keyboard navigation (`Tab`, `Space`, `Enter`, `Escape`, arrow keys), form submissions, and modals; check `console.error` and failed network requests (`0` new errors).
 3. Inspect EVERY captured screenshot directly with `read_file`.
@@ -68,13 +69,28 @@ Whenever ANY `REQ-XX` or regression check fails during Phase 5 or Phase 6:
   │    round number so you never inspect an old image!)  │
   │ 6. Compare BEFORE vs FRESH AFTER via read_file       │
   │ 7. Record updated check in adherence-ledger.mjs      │
+  │    (Live Flowbite PM board updates instantly via SSE)│
   └──────────────────────┬───────────────────────────────┘
                          │
             Still ANY FAIL or drift? ──YES──► Loop again!
                          │
                         NO (100% PASS)
                          ▼
+       Run `adherence-ledger.mjs status` (check user notes)
        Run `adherence-ledger.mjs gate` (exit 0) -> Sign off!
 ```
 
 > **Pro Tip on Screenshot Naming:** Always include the verification round in filenames (e.g., `before_pro_toolstrip.png`, `after_r1_pro_toolstrip.png`, `after_r2_pro_toolstrip.png`) so you can never accidentally read a stale Round 1 screenshot after a Round 2 fix!
+
+---
+
+## 4. Live Flowbite PM Dashboard Verification Loop (Antigravity Internal Browser)
+
+When the local dashboard (`adherence-ledger.mjs dashboard --file <contract.json>`) is open in Antigravity's internal browser:
+
+1. **Real-Time Board Sync (SSE):** Every `update-req`, `record-check`, `set-alignment`, and `record-regression` CLI command atomically writes `adherence-contract.json` and pushes an instant update over `/api/events`. The user watches cards move from **Backlog → In Progress → Needs Fix → Verified** without manual refreshes.
+2. **Visual Diff Inside the Task Drawer:** Attach `--before-screenshots` (on `baseline`, `add-req`, or `update-req`) and `--after-screenshots` (on `record-check`). The server serves ONLY allowlisted paths registered in the ledger via `/api/image?path=...`, rendering side-by-side BEFORE vs AFTER comparisons with click-to-zoom lightbox inspection.
+3. **Interactive PM Guardrails:**
+   - Users can add new `REQ-XX` items, leave PM notes, approve Phase 3 alignment, or click **Flag Needs Fix** directly in the Flowbite UI.
+   - Dragging a card into **Verified (Pass)** does NOT bypass Gate `G4` — it opens the drawer's **Record Live Check** form where static excuses are rejected by the exact same `validateEvidence()` rules as the CLI.
+   - Always run `adherence-ledger.mjs status --file <contract.json>` before `gate` to catch every user note or newly added/flagged task.
